@@ -194,13 +194,13 @@ body {
 .alloggi-head h2 { font-family: 'Syne', sans-serif; font-size: 17px; color: var(--navy, #0a1628); margin: 0; }
 .alloggi-sub { font-size: 13px; color: var(--text-2, #5b6b82); margin: 6px 0 0; }
 .alloggi-list { overflow: auto; padding: 8px 18px 12px; display: flex; flex-direction: column; gap: 10px; }
-.alloggi-card { border: 1px solid #eceef2; border-radius: 16px; padding: 12px; box-shadow: 0 2px 8px rgba(17,24,39,.06); }
-.alloggi-nome { font-weight: 700; font-size: 14px; }
-.alloggi-dove { font-size: 12px; color: var(--text-2, #5b6b82); margin-top: 2px; }
-.alloggi-stars { display: flex; gap: 4px; margin-top: 8px; }
+.alloggi-card { border: 1px solid #eceef2; border-radius: 16px; padding: 16px 18px; box-shadow: 0 2px 8px rgba(17,24,39,.06); }
+.alloggi-nome { font-weight: 700; font-size: 16px; }
+.alloggi-dove { font-size: 13px; color: var(--text-2, #5b6b82); margin-top: 2px; }
+.alloggi-stars { display: flex; gap: 8px; margin-top: 12px; }
 .alloggi-star {
   appearance: none; border: none; background: transparent; padding: 0; cursor: pointer;
-  color: #d1d5db; font-size: 28px; line-height: 1;
+  color: #d1d5db; font-size: 44px; line-height: 1;
 }
 .alloggi-star.is-on { color: #e0a106; }
 .alloggi-foot { padding: 12px 18px 16px; border-top: 1px solid #eceef2; display: flex; justify-content: center; }
@@ -387,7 +387,7 @@ body {
 
 <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.0/lib/msal-browser.min.js"></script>
 <script src="js/config.js"></script>
-<script src="js/nota-spese.js?v=116"></script>
+<script src="js/nota-spese.js?v=117"></script>
 <script src="js/recensioni-alloggi.js?v=1"></script>
 <script src="js/auth.js?v=85"></script>
 <script src="js/push.js"></script>
@@ -778,7 +778,7 @@ document.getElementById('link-utenti').addEventListener('click', e => {
 });
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=155').then(reg => reg.update()).catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=157').then(reg => reg.update()).catch(() => {});
 }
 </script>
 </body>

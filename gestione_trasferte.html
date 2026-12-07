@@ -804,10 +804,10 @@
 
   <!-- Fase 1: elenco trasferte attive -->
   <div class="section" id="fase-ricerca">
-    <div class="section-header">
+      <div class="section-header">
       <div class="section-icon">📋</div>
       <span class="section-title">Trasferte attive</span>
-    </div>
+      </div>
     <div class="section-body">
       <div class="lista-toolbar">
         <button class="btn btn-primary" id="btn-carica" onclick="caricaTrasferta()">Carica dati</button>
@@ -847,11 +847,11 @@
     </div>
     <div class="modal-edit-tr-body">
       <div class="section">
-        <div class="section-body">
-          <div style="margin-bottom:20px">
-            <div style="font-size:12px;font-weight:600;color:var(--blue-mid);text-transform:uppercase;letter-spacing:.2px;margin-bottom:12px">👤 Anagrafica</div>
-            <div class="field-row">
-              <div class="field">
+      <div class="section-body">
+        <div style="margin-bottom:20px">
+          <div style="font-size:12px;font-weight:600;color:var(--blue-mid);text-transform:uppercase;letter-spacing:.2px;margin-bottom:12px">👤 Anagrafica</div>
+          <div class="field-row">
+            <div class="field">
                 <label>Dipendente <span class="req">*</span></label>
                 <select id="nt-dipendente" required onchange="ntOnDipendenteChange()">
                   <option value="">Caricamento dipendenti…</option>
@@ -860,41 +860,41 @@
               <div class="field">
                 <label>N. partecipanti <span class="req">*</span></label>
                 <input type="number" id="nt-partecipanti" min="1" max="99" step="1" value="1" inputmode="numeric">
-              </div>
-              <div class="field">
-                <label>Data inizio <span class="req">*</span></label>
-                <input type="date" id="nt-data-inizio">
-              </div>
-              <div class="field">
-                <label>Data fine prevista <span class="req">*</span></label>
-                <input type="date" id="nt-data-fine">
-              </div>
             </div>
+            <div class="field">
+              <label>Data inizio <span class="req">*</span></label>
+              <input type="date" id="nt-data-inizio">
+            </div>
+            <div class="field">
+              <label>Data fine prevista <span class="req">*</span></label>
+              <input type="date" id="nt-data-fine">
+            </div>
+          </div>
             <div class="date-order-hint" id="nt-anagrafica-date-hint"></div>
-          </div>
-          <div style="margin-bottom:20px">
-            <div style="font-size:12px;font-weight:600;color:var(--blue-mid);text-transform:uppercase;letter-spacing:.2px;margin-bottom:12px">📍 Itinerario — Tappe</div>
-            <div id="nt-tappe-container"></div>
-            <button class="btn-add-tappa" onclick="ntAddTappa()">＋ Aggiungi tappa</button>
-          </div>
+        </div>
+        <div style="margin-bottom:20px">
+          <div style="font-size:12px;font-weight:600;color:var(--blue-mid);text-transform:uppercase;letter-spacing:.2px;margin-bottom:12px">📍 Itinerario — Tappe</div>
+          <div id="nt-tappe-container"></div>
+          <button class="btn-add-tappa" onclick="ntAddTappa()">＋ Aggiungi tappa</button>
+        </div>
           <div>
-            <label style="font-size:12px;font-weight:500;color:var(--gray-600);text-transform:uppercase;display:block;margin-bottom:6px">📝 Note aggiuntive</label>
-            <textarea class="nt-note-ta" id="nt-note-generali" placeholder="Informazioni extra, richieste speciali..."></textarea>
-          </div>
+          <label style="font-size:12px;font-weight:500;color:var(--gray-600);text-transform:uppercase;display:block;margin-bottom:6px">📝 Note aggiuntive</label>
+          <textarea class="nt-note-ta" id="nt-note-generali" placeholder="Informazioni extra, richieste speciali..."></textarea>
+        </div>
         </div>
       </div>
     </div>
     <div class="action-bar modal-edit-tr-foot">
       <button class="btn btn-secondary" onclick="ntReset()">🔄 Azzera</button>
       <button class="btn btn-primary" id="nt-btn-invia" onclick="ntInviaDati()">💾 Salva trasferta</button>
-    </div>
   </div>
+    </div>
   <aside id="nt-segui" aria-label="Dati trasferta seguita">
     <div id="nt-segui-head"></div>
     <div id="nt-segui-body"></div>
   </aside>
+    </div>
   </div>
-</div>
 
 <!-- Modale modifica trasferta (overlay) -->
 <div class="modal-overlay" id="fase-dettaglio" aria-hidden="true">
@@ -906,28 +906,28 @@
       </button>
     </div>
     <div class="modal-edit-tr-body">
-      <div class="section">
-        <div class="section-header">
-          <div class="section-icon">👤</div>
-          <span class="section-title">Riepilogo trasferta</span>
-        </div>
-        <div class="section-body">
-          <div class="riepilogo-grid" id="riepilogo-anagrafica"></div>
-          <p id="note-generali-ro" class="hidden" style="margin-top:14px;font-size:13px;color:var(--gray-600);padding:10px;background:var(--gray-100);border-radius:8px"></p>
-        </div>
+    <div class="section">
+      <div class="section-header">
+        <div class="section-icon">👤</div>
+        <span class="section-title">Riepilogo trasferta</span>
       </div>
-      <div class="section">
-        <div class="section-header">
-          <div class="section-icon">🗺️</div>
-          <span class="section-title">Itinerario e prenotazioni</span>
-        </div>
-        <div class="section-body" id="contenitore-tappe"></div>
+      <div class="section-body">
+        <div class="riepilogo-grid" id="riepilogo-anagrafica"></div>
+        <p id="note-generali-ro" class="hidden" style="margin-top:14px;font-size:13px;color:var(--gray-600);padding:10px;background:var(--gray-100);border-radius:8px"></p>
       </div>
+    </div>
+    <div class="section">
+      <div class="section-header">
+        <div class="section-icon">🗺️</div>
+        <span class="section-title">Itinerario e prenotazioni</span>
+      </div>
+      <div class="section-body" id="contenitore-tappe"></div>
+    </div>
     </div>
     <div class="action-bar modal-edit-tr-foot">
       <button class="btn btn-outline" onclick="nuovaRicerca()">↩ Elenco trasferte</button>
       <button class="btn btn-primary" id="btn-salva" onclick="salvaProgresso()">💾 Salva progresso</button>
-    </div>
+  </div>
   </div>
 </div>
 
@@ -2125,7 +2125,7 @@ function rimuoviServizioPrenotazione(tappaNum, srvId) {
   if (key && isServizioLegatoAMezzoIntertappa(key) && sameTipo <= 1) {
     refreshPrenListTappa(tappaNum);
   } else {
-    refreshAggiungiServizioBar(tappaNum);
+  refreshAggiungiServizioBar(tappaNum);
   }
   showToast(nome + ' rimosso', 'success', 2200);
 }
@@ -3068,7 +3068,7 @@ async function apriTrasfertaDaLista(id) {
   // Clone: le modifiche restano in sessione finché non salvi / sync cache
   const clone = JSON.parse(JSON.stringify(found.trasferta));
   renderTrasferta(clone, id);
-}
+  }
 
 async function caricaTrasferta() {
   const btn = document.getElementById('btn-carica');
@@ -3859,11 +3859,11 @@ function ntAddTappa() {
       <div class="date-order-hint" id="nt-${uid}-date-hint"></div>
       <div id="nt-${uid}-clienti"></div>
       <div class="field" style="max-width:180px;margin-top:12px">
-        <label>Pernottamento</label>
-        <select id="nt-${uid}-pernotto">
-          <option value="no">No</option>
-          <option value="si">Sì</option>
-        </select>
+          <label>Pernottamento</label>
+          <select id="nt-${uid}-pernotto">
+            <option value="no">No</option>
+            <option value="si">Sì</option>
+          </select>
       </div>
       <div class="field">
         <label>Note della tappa</label>

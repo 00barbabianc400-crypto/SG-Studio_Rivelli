@@ -1029,13 +1029,26 @@
     return String(v || '').trim().toLowerCase();
   }
 
+  function chiaveConsiglio(rec) {
+    return [
+      testoConsiglio(rec && rec.nome),
+      testoConsiglio((rec && rec.autore) || (rec && rec.email)),
+      testoConsiglio(rec && rec.note)
+    ].join('|');
+  }
+
   function filtraConsigliPasto(list, pasto, citta) {
     const p = testoConsiglio(pasto);
     const c = testoConsiglio(citta);
     if (!p) return [];
+    const visti = new Set();
     return (Array.isArray(list) ? list : []).filter(rec => {
       if (!rec || typeof rec !== 'object') return false;
-      return testoConsiglio(rec.pasto) === p && testoConsiglio(rec.citta) === c;
+      if (testoConsiglio(rec.pasto) !== p || testoConsiglio(rec.citta) !== c) return false;
+      const k = chiaveConsiglio(rec);
+      if (visti.has(k)) return false;
+      visti.add(k);
+      return true;
     });
   }
 

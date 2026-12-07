@@ -156,6 +156,10 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
 .consiglio-stelle { color: #e0a106; letter-spacing: 1px; font-size: 13px; white-space: nowrap; }
 .consiglio-chi { font-size: 12px; color: var(--text-2); }
 .consiglio-nota { margin: 0; font-size: 13px; }
+.consiglio-nota-k {
+  display: block; font-size: 10px; font-weight: 600; letter-spacing: .04em;
+  text-transform: uppercase; color: var(--text-3); margin-bottom: 2px;
+}
 .consiglio-maps {
   display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin-top: 4px;
   background: #eff6ff; color: #1d4ed8; border: 1px solid #dbeafe;
@@ -381,7 +385,7 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
         </div>
       </div>
       <div class="field" style="margin-top:12px">
-        <label for="recensione-note">Note</label>
+        <label for="recensione-note">Piatto o particolarità</label>
         <textarea id="recensione-note" maxlength="240" placeholder="C'erano dei piatti clamorosi?"></textarea>
       </div>
     </div>
@@ -477,7 +481,7 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
 
 <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.0/lib/msal-browser.min.js"></script>
 <script src="js/config.js?v=86"></script>
-<script src="js/nota-spese.js?v=116"></script>
+<script src="js/nota-spese.js?v=117"></script>
 <script src="js/upload-file-guard.js?v=82"></script>
 <script src="js/scontrini.js?v=43"></script>
 <script src="js/auth.js?v=85"></script>
@@ -812,7 +816,7 @@ function renderConsigliPasto() {
       + '<div class="consiglio-top"><span class="consiglio-nome">' + esc(rec.nome || 'Locale') + '</span>'
       + '<span class="consiglio-stelle" aria-label="' + voto + ' stelle">' + stelleConsiglio(voto) + '</span></div>'
       + '<div class="consiglio-chi">' + esc(rec.autore || 'Un collega') + '</div>'
-      + (nota ? '<p class="consiglio-nota">' + esc(nota) + '</p>' : '')
+      + (nota ? '<p class="consiglio-nota"><span class="consiglio-nota-k">Piatto o particolarità</span>' + esc(nota) + '</p>' : '')
       + (href ? '<a class="consiglio-maps" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + pin + 'Portami qui</a>' : '')
       + '</article>';
   }).join('');
