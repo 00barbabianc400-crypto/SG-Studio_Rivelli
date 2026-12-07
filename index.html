@@ -179,6 +179,35 @@ body {
   padding: 24px;
 }
 .ns-alert-overlay.is-open { display: flex; }
+.alloggi-overlay {
+  position: fixed; inset: 0; z-index: 4100;
+  background: rgba(10, 22, 40, .45);
+  display: none; align-items: flex-end; justify-content: center; padding: 16px;
+}
+.alloggi-overlay.is-open { display: flex; }
+.alloggi-modal {
+  width: min(520px, 100%); background: #fff; border-radius: 16px;
+  box-shadow: 0 12px 40px rgba(10,22,40,.25); max-height: min(86vh, 640px);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.alloggi-head { padding: 16px 18px 4px; }
+.alloggi-head h2 { font-family: 'Syne', sans-serif; font-size: 17px; color: var(--navy, #0a1628); margin: 0; }
+.alloggi-sub { font-size: 13px; color: var(--text-2, #5b6b82); margin: 6px 0 0; }
+.alloggi-list { overflow: auto; padding: 8px 18px 12px; display: flex; flex-direction: column; gap: 10px; }
+.alloggi-card { border: 1px solid #eceef2; border-radius: 16px; padding: 12px; box-shadow: 0 2px 8px rgba(17,24,39,.06); }
+.alloggi-nome { font-weight: 700; font-size: 14px; }
+.alloggi-dove { font-size: 12px; color: var(--text-2, #5b6b82); margin-top: 2px; }
+.alloggi-stars { display: flex; gap: 4px; margin-top: 8px; }
+.alloggi-star {
+  appearance: none; border: none; background: transparent; padding: 0; cursor: pointer;
+  color: #d1d5db; font-size: 28px; line-height: 1;
+}
+.alloggi-star.is-on { color: #e0a106; }
+.alloggi-foot { padding: 12px 18px 16px; border-top: 1px solid #eceef2; display: flex; justify-content: center; }
+.alloggi-chiudi {
+  appearance: none; background: #fff; border: 1.5px solid #e5e7eb; border-radius: 12px;
+  padding: 10px 16px; font: inherit; font-weight: 600; cursor: pointer;
+}
 .ns-alert-modal {
   width: min(440px, 100%); background: #fff; border-radius: 14px;
   border: 1px solid #fecaca; box-shadow: 0 16px 48px rgba(10,22,40,.25);
@@ -334,6 +363,19 @@ body {
   </main>
 </div>
 
+<div class="alloggi-overlay" id="alloggi-overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="alloggi-title">
+  <div class="alloggi-modal">
+    <div class="alloggi-head">
+      <h2 id="alloggi-title">Come è stato il pernottamento?</h2>
+      <p class="alloggi-sub">Un voto da 1 a 5. Da 4 in su lo teniamo per chi prenoterà lo stesso cliente.</p>
+    </div>
+    <div class="alloggi-list" id="alloggi-list"></div>
+    <div class="alloggi-foot">
+      <button type="button" class="alloggi-chiudi" id="alloggi-chiudi">Più tardi</button>
+    </div>
+  </div>
+</div>
+
 <div class="ns-alert-overlay" id="ns-alert-overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="ns-alert-title">
   <div class="ns-alert-modal">
     <div class="ns-alert-x" aria-hidden="true">✕</div>
@@ -346,6 +388,7 @@ body {
 <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.0/lib/msal-browser.min.js"></script>
 <script src="js/config.js"></script>
 <script src="js/nota-spese.js?v=116"></script>
+<script src="js/recensioni-alloggi.js?v=1"></script>
 <script src="js/auth.js?v=85"></script>
 <script src="js/push.js"></script>
 <script>
@@ -380,6 +423,7 @@ function showHub() {
   }
   applyHubRoles();
   maybeShowNotaSpeseAlert();
+  maybeChiediAlloggi();
 }
 
 function daysLeftLabel(n) {
@@ -416,6 +460,127 @@ function chiudiNotaSpeseAlert() {
   if (!overlay) return;
   overlay.classList.remove('is-open');
   overlay.setAttribute('aria-hidden', 'true');
+  maybeChiediAlloggi();
+}
+
+let alloggiCatalogo = null;
+let alloggiAperti = [];
+
+function escAlloggi(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function risposteAlloggiOggi() {
+  const day = SRNotaSpese.todayYmdRome();
+  try {
+    const raw = JSON.parse(localStorage.getItem('sr_alloggi_fatti') || 'null');
+    if (raw && raw.day === day && raw.keys && typeof raw.keys === 'object') return raw.keys;
+  } catch (_) {}
+  return {};
+}
+
+function segnaAlloggioFatto(key, stelle) {
+  const keys = risposteAlloggiOggi();
+  keys[key] = stelle;
+  localStorage.setItem('sr_alloggi_fatti', JSON.stringify({ day: SRNotaSpese.todayYmdRome(), keys: keys }));
+}
+
+async function catalogoAlloggi() {
+  if (alloggiCatalogo) return alloggiCatalogo;
+  const url = (SR_CONFIG && SR_CONFIG.WEBHOOK_TS_RETRIEVE) || '';
+  if (!url || !SRAuth.fetch) return [];
+  const resp = await SRAuth.fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: '{}'
+  });
+  if (!resp.ok) return [];
+  const raw = await resp.json();
+  const rows = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.data) ? raw.data : []);
+  const map = new Map();
+  rows.forEach(row => {
+    if (!row || !(row.Cliente || row.cliente)) return;
+    const nome = String(row.Cliente || row.cliente || '').trim();
+    if (!nome) return;
+    const id = row.id != null && row.id !== '' ? Number(row.id) : null;
+    const prev = map.get(nome.toLowerCase());
+    if (!prev || (id && prev.id == null)) map.set(nome.toLowerCase(), { id: id, nome: nome });
+  });
+  alloggiCatalogo = [...map.values()];
+  return alloggiCatalogo;
+}
+
+function disegnaAlloggiPopup(list) {
+  alloggiAperti = list;
+  const box = document.getElementById('alloggi-list');
+  const overlay = document.getElementById('alloggi-overlay');
+  if (!box || !overlay) return;
+  if (!list.length) {
+    overlay.classList.remove('is-open');
+    overlay.setAttribute('aria-hidden', 'true');
+    return;
+  }
+  box.innerHTML = list.map((h, i) =>
+    '<article class="alloggi-card" data-alloggio="' + i + '">'
+    + '<div class="alloggi-nome">' + escAlloggi(h.nome) + '</div>'
+    + '<div class="alloggi-dove">' + escAlloggi(h.citta || '') + '</div>'
+    + '<div class="alloggi-stars">' + [1, 2, 3, 4, 5].map(n =>
+      '<button type="button" class="alloggi-star" data-stelle="' + n + '" aria-label="' + n + ' stelle">★</button>'
+    ).join('') + '</div></article>'
+  ).join('');
+  overlay.classList.add('is-open');
+  overlay.setAttribute('aria-hidden', 'false');
+}
+
+async function maybeChiediAlloggi() {
+  if (!window.SRAlloggi || !window.SRNotaSpese || !SRAuth.hasN8nToken()) return;
+  const ns = document.getElementById('ns-alert-overlay');
+  if (ns && ns.classList.contains('is-open')) return;
+  const user = SRAuth.getUser() || {};
+  const list = SRAlloggi.hotelDaVotare(
+    SRAuth.getTrasferteTappe(),
+    user,
+    SRNotaSpese.todayYmdRome(),
+    risposteAlloggiOggi()
+  );
+  disegnaAlloggiPopup(list);
+}
+
+async function votaAlloggio(index, stelle) {
+  const hotel = alloggiAperti[index];
+  if (!hotel || hotel.busy) return;
+  hotel.busy = true;
+  try {
+    if (stelle >= 4) {
+      const ids = SRAlloggi.idsDaNomi(hotel.clienti, await catalogoAlloggi());
+      if (!ids.length) throw new Error('Cliente non trovato in anagrafica');
+      for (let i = 0; i < ids.length; i++) {
+        const resp = await SRAuth.fetch(SR_CONFIG.WEBHOOK_APPEND_NOTA_SPESA, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'upsert_recensione_alloggio',
+            cliente_id: ids[i],
+            nome: hotel.nome,
+            stelle: stelle,
+            citta: hotel.citta,
+            trasferta_id: hotel.trasferta_id,
+            tappa_id: hotel.tappa_id
+          })
+        });
+        const data = await resp.json().catch(() => ({}));
+        const row = Array.isArray(data) ? data[0] : data;
+        if (!resp.ok || (row && (row.ok === false || row.action === 'error'))) {
+          throw new Error((row && row.message) || 'Voto non salvato');
+        }
+      }
+    }
+    segnaAlloggioFatto(hotel.key, stelle);
+    disegnaAlloggiPopup(alloggiAperti.filter((_, i) => i !== index));
+  } finally {
+    hotel.busy = false;
+  }
 }
 
 function showGate(message) {
@@ -460,6 +625,7 @@ async function refreshTappeQuietlyIfNeeded() {
     sessionStorage.setItem(flag, '1');
     applyHubRoles();
     maybeShowNotaSpeseAlert();
+    maybeChiediAlloggi();
   } catch {
     /* silenzioso: hub già visibile */
   }
@@ -552,6 +718,25 @@ document.getElementById('btn-ms-login').addEventListener('click', async () => {
 document.getElementById('btn-logout').addEventListener('click', () => SRAuth.logout());
 
 document.getElementById('ns-alert-chiudi')?.addEventListener('click', chiudiNotaSpeseAlert);
+document.getElementById('alloggi-list')?.addEventListener('click', e => {
+  const btn = e.target.closest('.alloggi-star');
+  if (!btn) return;
+  const card = btn.closest('[data-alloggio]');
+  const stelle = Number(btn.getAttribute('data-stelle'));
+  card.querySelectorAll('.alloggi-star').forEach(el => {
+    el.classList.toggle('is-on', Number(el.getAttribute('data-stelle')) <= stelle);
+  });
+  votaAlloggio(Number(card.getAttribute('data-alloggio')), stelle).catch(err => {
+    const dove = card.querySelector('.alloggi-dove');
+    if (dove) dove.textContent = err.message || 'Voto non salvato';
+  });
+});
+document.getElementById('alloggi-chiudi')?.addEventListener('click', () => {
+  const overlay = document.getElementById('alloggi-overlay');
+  if (!overlay) return;
+  overlay.classList.remove('is-open');
+  overlay.setAttribute('aria-hidden', 'true');
+});
 
 document.getElementById('btn-back-login').addEventListener('click', () => {
   history.replaceState(null, '', location.pathname);
@@ -593,7 +778,7 @@ document.getElementById('link-utenti').addEventListener('click', e => {
 });
 
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js?v=154').then(reg => reg.update()).catch(() => {});
+  navigator.serviceWorker.register('sw.js?v=155').then(reg => reg.update()).catch(() => {});
 }
 </script>
 </body>

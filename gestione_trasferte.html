@@ -266,6 +266,36 @@
   }
   .chip-mezzo:hover { border-color: var(--blue-bright); color: var(--blue-main); }
   .chip-mezzo.selected { background: var(--blue-main); border-color: var(--blue-main); color: white; }
+  .alloggi-strip { margin: 0 0 10px; }
+  .alloggi-strip[hidden] { display: none !important; }
+  .alloggi-cap { font-size: 11px; font-weight: 600; color: var(--gray-600); margin-bottom: 6px; }
+  .alloggi-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .alloggio-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 12px; border-radius: 99px; border: 1.5px solid var(--gray-200);
+    background: #fff; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; color: var(--gray-800);
+  }
+  .alloggio-chip:hover { border-color: var(--blue-bright); color: var(--blue-main); }
+  .alloggio-det {
+    position: fixed; inset: 0; z-index: 5000; background: rgba(10,22,40,.45);
+    display: flex; align-items: flex-end; justify-content: center; padding: 16px;
+  }
+  .alloggio-det[hidden] { display: none !important; }
+  .alloggio-det-card {
+    width: min(440px, 100%); background: #fff; border-radius: 16px;
+    box-shadow: 0 12px 40px rgba(10,22,40,.25); padding: 16px 18px 14px;
+  }
+  .alloggio-det-card h3 { margin: 0 0 6px; font-size: 16px; }
+  .alloggio-stelle { font-size: 22px; letter-spacing: 2px; }
+  .star-on { color: #e0a106; }
+  .star-off { color: #d1d5db; }
+  .star-half {
+    background: linear-gradient(90deg, #e0a106 50%, #d1d5db 50%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .alloggio-media { font-size: 13px; color: var(--gray-600); margin: 2px 0 8px; }
+  .alloggio-voti { font-size: 13px; display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+  .alloggio-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
   .tappa-block-header .pren-card-remove { margin-left: auto; }
   .tappe-toolbar { margin-top: 8px; padding-top: 12px; border-top: 1px dashed var(--gray-200); }
   .ro-lbl { font-size: 10px; color: var(--gray-400); text-transform: uppercase; font-weight: 600; }
@@ -951,6 +981,7 @@
 <script src="js/dipendenti-list.js"></script>
 <script src="js/range-trasferta.js?v=58"></script>
 <script src="js/servizi-tappa.js?v=61"></script>
+<script src="js/recensioni-alloggi.js?v=1"></script>
 <script src="js/upload-file-guard.js?v=82"></script>
 <script src="js/trasferta-avviso-email.js?v=79"></script>
 <script>
@@ -2220,6 +2251,7 @@ async function caricaCatalogoClienti() {
     const parsed = parseCatalogoOre(rows);
     CATALOGO_CLIENTI = parsed.clienti;
     CATALOGO_ATTIVITA = parsed.attivita;
+    rinfrescaTuttiAlloggi();
   } catch (_) {}
 }
 
@@ -2316,9 +2348,11 @@ function bindBloccoClienti(root) {
         if (inp) { inp.value = ''; inp.setAttribute('data-cli-id', ''); }
         const sel = row && row.querySelector('[data-cli-attivita]');
         if (sel) sel.value = '';
+        aggiornaAlloggiHost(root);
         return;
       }
       if (row) row.remove();
+      aggiornaAlloggiHost(root);
     }
   });
   root.addEventListener('focusout', e => {
@@ -2353,6 +2387,7 @@ function filtraClientiInput(inp) {
         inp.value = c.nome;
         inp.setAttribute('data-cli-id', c.id == null ? '' : c.id);
         dd.classList.remove('open');
+        aggiornaAlloggiHost(inp);
       });
       dd.appendChild(el);
     });
@@ -2404,6 +2439,10 @@ function renderTappaBlockHtml(tappa, prenItems) {
       ${renderTappaEditForm(tappa)}
       <div class="prenotazioni-wrap">
         <h4>✏️ Aggiorna prenotazioni</h4>
+        <div class="alloggi-strip" data-alloggi-tappa="${tappa.tappa}" hidden>
+          <div class="alloggi-cap">Strutture ricettive già valutate</div>
+          <div class="alloggi-row"></div>
+        </div>
         <div data-pren-list="${tappa.tappa}">${prenHtml}</div>
         ${renderAggiungiServizioBar(tappa.tappa)}
       </div>
@@ -2831,6 +2870,7 @@ function renderTrasferta(trasferta, trasfertaId) {
   bindSwitchLabels(container);
   bindTappaEditFields(container);
   container.querySelectorAll('[data-cli-sec]').forEach(bindBloccoClienti);
+  rinfrescaTuttiAlloggi();
   const overlay = document.getElementById('fase-dettaglio');
   if (overlay) {
     overlay.classList.add('show');
@@ -3527,6 +3567,187 @@ function ntBindPernotto(uid) {
   });
 }
 
+const alloggiCache = new Map();
+let alloggioScelto = null;
+
+function hostAlloggi(node) {
+  const nt = node && node.closest && node.closest('.nt-tappa-card');
+  if (nt) return { kind: 'nt', root: nt, uid: nt.id.replace('nt-tappa-', '') };
+  const ed = node && node.closest && node.closest('.tappa-block');
+  if (ed) return { kind: 'edit', root: ed, tappa: Number(ed.dataset.tappa) };
+  return null;
+}
+
+function statoAlloggi(host) {
+  if (host.kind === 'nt') {
+    return {
+      citta: ntVal(`nt-${host.uid}-citta`),
+      pern: ntVal(`nt-${host.uid}-pernotto`) === 'si',
+      righe: leggiRigheCliente(host.root),
+      strip: document.getElementById(`nt-alloggi-${host.uid}`)
+    };
+  }
+  return {
+    citta: host.root.querySelector('[data-tappa-field=citta]')?.value.trim() || '',
+    pern: !!host.root.querySelector('[data-tappa-field=pernottamento]')?.checked,
+    righe: leggiRigheCliente(host.root),
+    strip: host.root.querySelector('[data-alloggi-tappa]')
+  };
+}
+
+async function caricaAlloggiId(id) {
+  if (alloggiCache.has(id)) {
+    const hit = alloggiCache.get(id);
+    return hit && typeof hit.then === 'function' ? hit : hit;
+  }
+  const job = (async () => {
+    const resp = await SRAuth.fetch(SR_CONFIG.WEBHOOK_APPEND_NOTA_SPESA, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'get_recensioni_alloggio', cliente_id: id })
+    });
+    const data = await resp.json().catch(() => null);
+    const row = Array.isArray(data) ? (data.find(r => r && r.recensioni_alloggi != null) || data[0]) : data;
+    if (!resp.ok || !row || row.action === 'error' || row.ok === false) return [];
+    let list = row.recensioni_alloggi;
+    if (typeof list === 'string') {
+      try { list = JSON.parse(list); } catch (_) { list = []; }
+    }
+    return Array.isArray(list) ? list : [];
+  })();
+  alloggiCache.set(id, job);
+  try {
+    const list = await job;
+    alloggiCache.set(id, list);
+    return list;
+  } catch (_) {
+    alloggiCache.delete(id);
+    return [];
+  }
+}
+
+function htmlStelleMedia(media) {
+  const r = SRAlloggi.riempimentoStelle(media);
+  let html = '';
+  for (let i = 0; i < 5; i++) {
+    if (i < r.piene) html += '<span class="star-on">★</span>';
+    else if (i === r.piene && r.mezza) html += '<span class="star-half">★</span>';
+    else html += '<span class="star-off">★</span>';
+  }
+  return html;
+}
+
+function fmtQuandoAlloggio(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('it-IT', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function apriDettaglioAlloggio(host, gruppo) {
+  alloggioScelto = { host: host, nome: gruppo.nome };
+  document.getElementById('alloggio-det-nome').textContent = gruppo.nome;
+  document.getElementById('alloggio-det-stelle').innerHTML = htmlStelleMedia(gruppo.media);
+  document.getElementById('alloggio-det-media').textContent = String(gruppo.media).replace('.', ',');
+  document.getElementById('alloggio-det-voti').innerHTML = (gruppo.voti || []).map(v => {
+    const quando = fmtQuandoAlloggio(v.created_at);
+    return '<div>' + esc(v.autore || 'Un collega') + (quando ? ' · ' + esc(quando) : '') + '</div>';
+  }).join('');
+  document.getElementById('alloggio-det').hidden = false;
+}
+
+function chiudiDettaglioAlloggio() {
+  const box = document.getElementById('alloggio-det');
+  if (box) box.hidden = true;
+  alloggioScelto = null;
+}
+
+function usaAlloggioScelto() {
+  if (!alloggioScelto) return;
+  const nome = alloggioScelto.nome;
+  const host = alloggioScelto.host;
+  let card = null;
+  if (host.kind === 'nt') {
+    if (!ntCardsOfTipo(host.uid, 'hotel').length) ntAppendServizio(host.uid, 'hotel', { nome: nome });
+    card = ntCardsOfTipo(host.uid, 'hotel')[0] || null;
+  } else {
+    const wrap = document.querySelector(`[data-pren-list="${host.tappa}"]`);
+    card = wrap && [...wrap.querySelectorAll('.prenotazione-card')].find(c => ntCardMeta(c).servizio_key === 'hotel');
+    if (!card && wrap && sessionTrasferta) {
+      const tappa = (sessionTrasferta.itinerario || []).find(t => t.tappa === host.tappa);
+      if (tappa) {
+        const list = ensureServiziPerTappa(tappa);
+        const nuovo = { id: ST().uidSrv(), tipo: 'hotel', stato: 'da_prenotare', nome: nome };
+        list.push(nuovo);
+        tappa.servizi = list;
+        wrap.querySelector('.empty-pren')?.remove();
+        const tmp = document.createElement('div');
+        tmp.innerHTML = renderPrenotazioneCard(buildItemServizio(tappa, 'hotel', nuovo));
+        wrap.appendChild(tmp.firstElementChild);
+        bindPrenotazioneCards(wrap);
+        card = tmp.firstElementChild;
+      }
+    }
+  }
+  const input = card && card.querySelector('[data-srv-field=nome]');
+  if (input) input.value = nome;
+  chiudiDettaglioAlloggio();
+  if (nome) showToast(nome + ' nel servizio hotel', 'success', 2200);
+}
+
+async function aggiornaAlloggiHost(node) {
+  const host = hostAlloggi(node);
+  if (!host || !window.SRAlloggi) return;
+  const st = statoAlloggi(host);
+  if (!st.strip) return;
+  const row = st.strip.querySelector('.alloggi-row');
+  const nomi = st.righe.map(r => r.nome).filter(Boolean);
+  if (!st.pern || !nomi.length || String(st.citta || '').trim().length < 2) {
+    st.strip.hidden = true;
+    if (row) row.innerHTML = '';
+    return;
+  }
+  const ids = SRAlloggi.idsDaNomi(nomi, CATALOGO_CLIENTI);
+  let flat = [];
+  for (let i = 0; i < ids.length; i++) flat = flat.concat(await caricaAlloggiId(ids[i]));
+  if (hostAlloggi(node) && statoAlloggi(host).citta !== st.citta) return;
+  const gruppi = SRAlloggi.raggruppaAlloggi(flat, st.citta);
+  if (!gruppi.length || !row) {
+    st.strip.hidden = true;
+    if (row) row.innerHTML = '';
+    return;
+  }
+  st.strip.hidden = false;
+  row.innerHTML = gruppi.map(g =>
+    '<button type="button" class="alloggio-chip" data-nome="' + esc(g.nome) + '"><span aria-hidden="true">🏨</span>' + esc(g.nome) + '</button>'
+  ).join('');
+  row.querySelectorAll('.alloggio-chip').forEach((btn, i) => {
+    btn.addEventListener('click', () => apriDettaglioAlloggio(host, gruppi[i]));
+  });
+}
+
+function rinfrescaTuttiAlloggi() {
+  document.querySelectorAll('.nt-tappa-card, .tappa-block').forEach(el => aggiornaAlloggiHost(el));
+}
+
+let alloggiTimer = 0;
+document.addEventListener('input', e => {
+  if (!e.target.closest || !e.target.closest('.nt-tappa-card, .tappa-block')) return;
+  clearTimeout(alloggiTimer);
+  const node = e.target;
+  alloggiTimer = setTimeout(() => aggiornaAlloggiHost(node), 200);
+});
+document.addEventListener('change', e => {
+  if (!e.target.matches || !e.target.matches('[data-tappa-field=pernottamento], select[id$="-pernotto"]')) return;
+  aggiornaAlloggiHost(e.target);
+});
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('alloggio-usa')?.addEventListener('click', usaAlloggioScelto);
+  document.getElementById('alloggio-det-chiudi')?.addEventListener('click', chiudiDettaglioAlloggio);
+  document.getElementById('alloggio-det')?.addEventListener('click', e => {
+    if (e.target.id === 'alloggio-det') chiudiDettaglioAlloggio();
+  });
+});
+
 function ntToggleChipMezzo(el, uid) {
   el.classList.toggle('selected');
   const mezzo = el.getAttribute('data-mezzo') || '';
@@ -3650,6 +3871,10 @@ function ntAddTappa() {
       </div>
       <div style="margin-top:18px;padding-top:14px;border-top:1px solid var(--gray-200)">
         <div style="font-size:12px;font-weight:600;color:var(--blue-mid);text-transform:uppercase;margin-bottom:10px">🛎 Servizi in questa tappa</div>
+        <div class="alloggi-strip" id="nt-alloggi-${uid}" hidden>
+          <div class="alloggi-cap">Strutture ricettive già valutate</div>
+          <div class="alloggi-row"></div>
+        </div>
         ${ntServiziHtml(uid)}
       </div>
     </div>`;
@@ -4169,5 +4394,17 @@ document.getElementById('nt-panel')?.addEventListener('click', e => {
   }
 })();
 </script>
+<div id="alloggio-det" class="alloggio-det" hidden>
+  <div class="alloggio-det-card" role="dialog" aria-labelledby="alloggio-det-nome">
+    <h3 id="alloggio-det-nome"></h3>
+    <div class="alloggio-stelle" id="alloggio-det-stelle"></div>
+    <div class="alloggio-media" id="alloggio-det-media"></div>
+    <div class="alloggio-voti" id="alloggio-det-voti"></div>
+    <div class="alloggio-actions">
+      <button type="button" class="btn btn-ghost" id="alloggio-det-chiudi">Chiudi</button>
+      <button type="button" class="btn btn-primary" id="alloggio-usa">Utilizza questa opzione</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
