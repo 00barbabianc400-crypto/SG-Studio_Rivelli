@@ -1,4 +1,4 @@
-const CACHE = 'sr-pwa-v158';
+const CACHE = 'sr-pwa-v159';
 
 self.addEventListener('install', e => {
   self.skipWaiting();

@@ -1052,12 +1052,10 @@
     });
   }
 
-  function indirizzoDaPhoton(feature) {
-    const p = feature && feature.properties;
-    if (!p || typeof p !== 'object') return '';
-    const via = [p.street, p.housenumber].filter(Boolean).join(' ').trim();
-    const luogo = [p.postcode, p.city || p.locality || p.town || p.village].filter(Boolean).join(' ').trim();
-    return [via, luogo].filter(Boolean).join(', ');
+  function linkPortamiQuiDaTesto(indirizzo) {
+    const q = String(indirizzo || '').trim().replace(/\s+/g, ' ');
+    if (q.length < 3 || q.length > 160) return '';
+    return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
   }
 
   function linkPortamiQui(lat, lng) {
@@ -1156,7 +1154,7 @@
     MEZZI,
     TIPI,
     filtraConsigliPasto,
-    indirizzoDaPhoton,
+    linkPortamiQuiDaTesto,
     linkPortamiQui
   };
 })(typeof window !== 'undefined' ? window : globalThis);
