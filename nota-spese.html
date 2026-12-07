@@ -1324,7 +1324,7 @@ function pastoDaRecensire(cat, pasto) {
 let recensioneSnap = null;
 let recensioneStelle = 0;
 let recensionePos = null;
-let catalogoClientiNote = null;
+let catalogoClientiCache = null;
 
 function nomiClientiTappa(t) {
   if (!t) return [];
@@ -1341,17 +1341,17 @@ function nomiClientiTappa(t) {
 }
 
 async function catalogoClientiNote() {
-  if (catalogoClientiNote) return catalogoClientiNote;
-  catalogoClientiNote = [];
+  if (catalogoClientiCache) return catalogoClientiCache;
+  catalogoClientiCache = [];
   const url = (SR_CONFIG && SR_CONFIG.WEBHOOK_TS_RETRIEVE) || '';
-  if (!url || !SRAuth.fetch) return catalogoClientiNote;
+  if (!url || !SRAuth.fetch) return catalogoClientiCache;
   try {
     const resp = await SRAuth.fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({})
     });
-    if (!resp.ok) return catalogoClientiNote;
+    if (!resp.ok) return catalogoClientiCache;
     const raw = await resp.json();
     const rows = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.data) ? raw.data : []);
     const map = new Map();
@@ -1363,9 +1363,9 @@ async function catalogoClientiNote() {
       const prev = map.get(nome.toLowerCase());
       if (!prev || (id && prev.id == null)) map.set(nome.toLowerCase(), { id, nome });
     });
-    catalogoClientiNote = [...map.values()];
+    catalogoClientiCache = [...map.values()];
   } catch (_) {}
-  return catalogoClientiNote;
+  return catalogoClientiCache;
 }
 
 async function idsClientiRecensione(tappa) {
