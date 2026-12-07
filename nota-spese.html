@@ -275,6 +275,27 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
   </div>
 </main>
 
+<div class="modal-backdrop" id="recensione-backdrop" aria-hidden="true">
+  <div class="modal-sc" role="dialog" aria-modal="true" aria-labelledby="recensione-title">
+    <div class="modal-head"><h2 id="recensione-title">Com'era il posto?</h2></div>
+    <div class="modal-body">
+      <p id="recensione-hint" style="margin:0 0 12px;color:var(--text-2);font-size:14px">Facoltativo. Se la lasci, la ritrovano i colleghi che torneranno da questo cliente.</p>
+      <div class="field">
+        <label for="recensione-nome">Nome del posto</label>
+        <input type="text" id="recensione-nome" maxlength="80" placeholder="es. Trattoria del centro" autocomplete="off">
+      </div>
+      <div class="field" style="margin-top:12px">
+        <label>Voto</label>
+        <div id="recensione-stelle" style="display:flex;gap:6px"></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" id="recensione-skip">Non ora</button>
+      <button type="button" class="btn btn-primary" id="recensione-save">Lascia recensione</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-backdrop" id="km-pick-backdrop" aria-hidden="true">
   <div class="modal-sc" role="dialog" aria-modal="true" aria-labelledby="km-pick-title">
     <div class="modal-head"><h2 id="km-pick-title">A quale rimborso?</h2></div>
@@ -1296,6 +1317,145 @@ async function salvaKm() {
   }
 }
 
+function pastoDaRecensire(cat, pasto) {
+  return String(cat || '') === 'cibi_bevande' && ['colazione', 'pranzo', 'cena'].indexOf(String(pasto || '')) >= 0;
+}
+
+let recensioneSnap = null;
+let recensioneStelle = 0;
+let recensionePos = null;
+let catalogoClientiNote = null;
+
+function nomiClientiTappa(t) {
+  if (!t) return [];
+  if (Array.isArray(t.clienti) && t.clienti.length) {
+    return t.clienti.map(c => ({
+      id: c && c.id != null ? c.id : null,
+      nome: String((c && (c.nome || c.cliente)) || '').trim()
+    })).filter(c => c.nome);
+  }
+  return String(t.cliente_tappa || t.cliente_attivita || '')
+    .split('·')
+    .map(s => ({ id: null, nome: s.trim() }))
+    .filter(c => c.nome);
+}
+
+async function catalogoClientiNote() {
+  if (catalogoClientiNote) return catalogoClientiNote;
+  catalogoClientiNote = [];
+  const url = (SR_CONFIG && SR_CONFIG.WEBHOOK_TS_RETRIEVE) || '';
+  if (!url || !SRAuth.fetch) return catalogoClientiNote;
+  try {
+    const resp = await SRAuth.fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({})
+    });
+    if (!resp.ok) return catalogoClientiNote;
+    const raw = await resp.json();
+    const rows = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.data) ? raw.data : []);
+    const map = new Map();
+    rows.forEach(row => {
+      if (!row || !(row.Cliente || row.cliente)) return;
+      const nome = String(row.Cliente || row.cliente || '').trim();
+      if (!nome) return;
+      const id = row.id != null && row.id !== '' ? Number(row.id) : null;
+      const prev = map.get(nome.toLowerCase());
+      if (!prev || (id && prev.id == null)) map.set(nome.toLowerCase(), { id, nome });
+    });
+    catalogoClientiNote = [...map.values()];
+  } catch (_) {}
+  return catalogoClientiNote;
+}
+
+async function idsClientiRecensione(tappa) {
+  const nomi = nomiClientiTappa(tappa);
+  const catalogo = await catalogoClientiNote();
+  const ids = [];
+  nomi.forEach(c => {
+    if (c.id != null && c.id !== '' && Number(c.id)) {
+      ids.push(Number(c.id));
+      return;
+    }
+    const hit = catalogo.find(x => x.nome.toLowerCase() === c.nome.toLowerCase());
+    if (hit && hit.id) ids.push(Number(hit.id));
+  });
+  return [...new Set(ids)];
+}
+
+function disegnaStelleRecensione() {
+  const box = document.getElementById('recensione-stelle');
+  if (!box) return;
+  box.innerHTML = [1, 2, 3, 4, 5].map(n =>
+    '<button type="button" class="btn ' + (n <= recensioneStelle ? 'btn-primary' : 'btn-ghost') + '" data-stella="' + n + '">' + n + '</button>'
+  ).join('');
+  box.querySelectorAll('[data-stella]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      recensioneStelle = Number(btn.getAttribute('data-stella'));
+      disegnaStelleRecensione();
+    });
+  });
+}
+
+function apriRecensionePasto(snap) {
+  recensioneSnap = snap;
+  recensioneStelle = 0;
+  recensionePos = null;
+  const nome = document.getElementById('recensione-nome');
+  if (nome) nome.value = '';
+  disegnaStelleRecensione();
+  openBackdrop('recensione-backdrop');
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(pos => {
+      recensionePos = {
+        lat: Math.round(pos.coords.latitude * 1e5) / 1e5,
+        lng: Math.round(pos.coords.longitude * 1e5) / 1e5
+      };
+    }, function () {}, { enableHighAccuracy: true, timeout: 8000, maximumAge: 120000 });
+  }
+}
+
+async function salvaRecensionePasto() {
+  if (!recensioneSnap) return;
+  const nome = String((document.getElementById('recensione-nome') || {}).value || '').trim();
+  if (nome.length < 2) return toast('Scrivi il nome del posto', 'err');
+  if (recensioneStelle < 1) return toast('Scegli un voto da 1 a 5', 'err');
+  const ids = await idsClientiRecensione(recensioneSnap.tappa);
+  if (!ids.length) return toast('Cliente della tappa non trovato in anagrafica', 'err');
+  const btn = document.getElementById('recensione-save');
+  if (btn) btn.disabled = true;
+  try {
+    for (let i = 0; i < ids.length; i++) {
+      const resp = await SRAuth.fetch(SR_CONFIG.WEBHOOK_APPEND_NOTA_SPESA, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'upsert_recensione_ristorante',
+          cliente_id: ids[i],
+          nome: nome,
+          stelle: recensioneStelle,
+          pasto: recensioneSnap.pasto,
+          citta: recensioneSnap.citta || '',
+          lat: recensionePos ? recensionePos.lat : null,
+          lng: recensionePos ? recensionePos.lng : null,
+          trasferta_id: recensioneSnap.trasferta_id || ''
+        })
+      });
+      const data = await resp.json().catch(() => ({}));
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!resp.ok || (row && (row.ok === false || row.action === 'error'))) {
+        throw new Error((row && row.message) || ('Recensione non salvata: ' + resp.status));
+      }
+    }
+    closeBackdrop('recensione-backdrop');
+    toast('Recensione salvata', 'ok');
+  } catch (e) {
+    toast(e.message || String(e), 'err');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function salva() {
   if (state.categoria === 'rimborso_km' || state.phase === 'km' || state.phase === 'km-confirm') return salvaKm();
   try { SRNotaSpese.parseImporto(state.importo); } catch {
@@ -1372,10 +1532,19 @@ async function salva() {
     SRAuth.updateTappaNotaSpese(state.tappa.id, json, data.note);
     const refreshed = SRAuth.getTrasferteTappe().find(r => Number(r.id) === Number(state.tappa.id));
     if (refreshed) state.tappa = refreshed;
+    const recSnap = pastoDaRecensire(state.categoria, state.pasto)
+      ? {
+        pasto: state.pasto,
+        citta: state.tappa && state.tappa.citta,
+        trasferta_id: state.tappa && state.tappa.trasferta_id,
+        tappa: state.tappa
+      }
+      : null;
     chiudiCompose();
     renderLista();
     hideLoader();
     toast('Giustificativo salvato', 'ok');
+    if (recSnap) apriRecensionePasto(recSnap);
   } catch (e) {
     hideLoader();
     toast(e.message || String(e), 'err');
@@ -1383,6 +1552,8 @@ async function salva() {
 }
 
 document.getElementById('km-pick-close').addEventListener('click', () => closeBackdrop('km-pick-backdrop'));
+document.getElementById('recensione-skip').addEventListener('click', () => closeBackdrop('recensione-backdrop'));
+document.getElementById('recensione-save').addEventListener('click', salvaRecensionePasto);
 document.getElementById('file-camera').addEventListener('change', e => onFile(e.target));
 document.getElementById('file-gallery').addEventListener('change', e => onFile(e.target));
 
