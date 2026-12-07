@@ -170,6 +170,24 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
   display: flex; gap: 10px; justify-content: flex-end; align-items: center;
   padding: 12px 18px 16px; border-top: 1px solid var(--border);
 }
+#recensione-backdrop .modal-foot { justify-content: center; }
+.star-row { display: flex; gap: 2px; }
+.star-btn {
+  appearance: none; border: none; background: transparent; padding: 2px; cursor: pointer; color: #d1d5db;
+}
+.star-btn svg { width: 28px; height: 28px; display: block; }
+.star-btn.is-on { color: #e0a106; }
+.star-btn.is-on svg { fill: currentColor; }
+.osm-list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.osm-item {
+  text-align: left; width: 100%; border: 1px solid var(--border); background: #fff;
+  border-radius: 12px; padding: 8px 10px; font: inherit; cursor: pointer;
+}
+.osm-item.is-on { border-color: var(--blue); background: #f5f8ff; }
+.osm-item b { display: block; font-size: 14px; }
+.osm-item span { display: block; font-size: 12px; color: var(--text-2); margin-top: 2px; }
+.osm-picked { margin-top: 10px; font-size: 13px; color: var(--text); line-height: 1.4; }
+.osm-picked a { color: var(--blue); }
 .sc-view-img { width: 100%; max-height: min(52vh, 420px); object-fit: contain; border-radius: 10px; background: #f3f4f6; display: block; }
 .sc-view-dl { margin-top: 12px; }
 .sc-view-dl dt { font-size: 10px; font-weight: 600; text-transform: uppercase; color: var(--text-3); margin-top: 10px; }
@@ -279,19 +297,33 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
   <div class="modal-sc" role="dialog" aria-modal="true" aria-labelledby="recensione-title">
     <div class="modal-head"><h2 id="recensione-title">Com'era il posto?</h2></div>
     <div class="modal-body">
-      <p id="recensione-hint" style="margin:0 0 12px;color:var(--text-2);font-size:14px">Facoltativo. Se la lasci, la ritrovano i colleghi che torneranno da questo cliente.</p>
+      <p style="margin:0 0 12px;color:var(--text-2);font-size:14px">Un voto. Da quattro stelle in su ti chiediamo quale locale consigliare.</p>
+      <div class="star-row" id="recensione-stelle"></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost btn-with-ico" id="recensione-skip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9 9l6 6M15 9l-6 6"/></svg>Non ora</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="recensione-posto-backdrop" aria-hidden="true">
+  <div class="modal-sc" role="dialog" aria-modal="true" aria-labelledby="recensione-posto-title">
+    <div class="modal-head"><h2 id="recensione-posto-title">Quale locale?</h2></div>
+    <div class="modal-body">
       <div class="field">
-        <label for="recensione-nome">Nome del posto</label>
-        <input type="text" id="recensione-nome" maxlength="80" placeholder="es. Trattoria del centro" autocomplete="off">
+        <label for="recensione-cerca">Cerca su OpenStreetMap</label>
+        <input type="search" id="recensione-cerca" maxlength="80" placeholder="Nome del ristorante" autocomplete="off">
       </div>
+      <div id="recensione-risultati" class="osm-list"></div>
+      <div id="recensione-scelto" class="osm-picked" hidden></div>
       <div class="field" style="margin-top:12px">
-        <label>Voto</label>
-        <div id="recensione-stelle" style="display:flex;gap:6px"></div>
+        <label for="recensione-note">Note</label>
+        <textarea id="recensione-note" maxlength="240" placeholder="C'erano dei piatti clamorosi?"></textarea>
       </div>
     </div>
     <div class="modal-foot">
-      <button type="button" class="btn btn-ghost" id="recensione-skip">Non ora</button>
-      <button type="button" class="btn btn-primary" id="recensione-save">Lascia recensione</button>
+      <button type="button" class="btn btn-ghost btn-with-ico" id="recensione-posto-skip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M9 9l6 6M15 9l-6 6"/></svg>Non ora</button>
+      <button type="button" class="btn btn-primary btn-with-ico" id="recensione-save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.2"/></svg>Salva consiglio</button>
     </div>
   </div>
 </div>
@@ -1323,8 +1355,9 @@ function pastoDaRecensire(cat, pasto) {
 
 let recensioneSnap = null;
 let recensioneStelle = 0;
-let recensionePos = null;
+let recensionePosto = null;
 let catalogoClientiCache = null;
+let recensioneCercaTimer = null;
 
 function nomiClientiTappa(t) {
   if (!t) return [];
@@ -1386,40 +1419,111 @@ async function idsClientiRecensione(tappa) {
 function disegnaStelleRecensione() {
   const box = document.getElementById('recensione-stelle');
   if (!box) return;
+  const star = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3.2l2.1 4.4 4.8.7-3.5 3.4.8 4.8L12 14.8 7.8 16.5l.8-4.8L5.1 8.3l4.8-.7z"/></svg>';
   box.innerHTML = [1, 2, 3, 4, 5].map(n =>
-    '<button type="button" class="btn ' + (n <= recensioneStelle ? 'btn-primary' : 'btn-ghost') + '" data-stella="' + n + '">' + n + '</button>'
+    '<button type="button" class="star-btn' + (n <= recensioneStelle ? ' is-on' : '') + '" data-stella="' + n + '" aria-label="' + n + ' stelle">' + star + '</button>'
   ).join('');
   box.querySelectorAll('[data-stella]').forEach(btn => {
     btn.addEventListener('click', () => {
       recensioneStelle = Number(btn.getAttribute('data-stella'));
       disegnaStelleRecensione();
+      if (recensioneStelle >= 4) apriRicercaLocale();
+      else {
+        closeBackdrop('recensione-backdrop');
+        toast('Ok, non lo segnaliamo ai colleghi');
+      }
     });
   });
+}
+
+function sitoDaOsm(hit) {
+  const tags = (hit && hit.extratags) || {};
+  const raw = String(tags.website || tags['contact:website'] || '').trim();
+  return /^https?:\/\//i.test(raw) ? raw : '';
+}
+
+function scegliLocaleOsm(hit) {
+  const lat = Number(hit && hit.lat);
+  const lng = Number(hit && hit.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  const nome = String((hit && (hit.name || (hit.namedetails && hit.namedetails.name))) || '').trim()
+    || String(hit.display_name || '').split(',')[0].trim();
+  recensionePosto = {
+    nome: nome,
+    lat: Math.round(lat * 1e5) / 1e5,
+    lng: Math.round(lng * 1e5) / 1e5,
+    sito: sitoDaOsm(hit),
+    osm_id: hit.osm_type && hit.osm_id ? (hit.osm_type + '/' + hit.osm_id) : '',
+    indirizzo: String(hit.display_name || '').trim()
+  };
+  const box = document.getElementById('recensione-scelto');
+  if (box) {
+    box.hidden = false;
+    box.innerHTML = '<b>' + esc(recensionePosto.nome) + '</b><br>' + esc(recensionePosto.indirizzo)
+      + (recensionePosto.sito ? '<br><a href="' + esc(recensionePosto.sito) + '" target="_blank" rel="noopener">' + esc(recensionePosto.sito) + '</a>' : '');
+  }
+  document.querySelectorAll('#recensione-risultati .osm-item').forEach(el => {
+    el.classList.toggle('is-on', el.getAttribute('data-osm') === recensionePosto.osm_id);
+  });
+}
+
+async function cercaLocaleOsm() {
+  const q = String((document.getElementById('recensione-cerca') || {}).value || '').trim();
+  const list = document.getElementById('recensione-risultati');
+  if (!list) return;
+  if (q.length < 3) {
+    list.innerHTML = '';
+    return;
+  }
+  const citta = recensioneSnap && recensioneSnap.citta ? String(recensioneSnap.citta) : '';
+  const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&extratags=1&namedetails=1&limit=5&countrycodes=it&q='
+    + encodeURIComponent(citta ? (q + ', ' + citta) : q);
+  let hits = [];
+  try {
+    const resp = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (resp.ok) hits = await resp.json();
+  } catch (_) {
+    hits = [];
+  }
+  if (!Array.isArray(hits) || !hits.length) {
+    list.innerHTML = '<p class="osm-item" style="cursor:default">Nessun locale trovato</p>';
+    return;
+  }
+  list.innerHTML = hits.map(hit => {
+    const nome = String(hit.name || (hit.namedetails && hit.namedetails.name) || hit.display_name || '').split(',')[0];
+    const key = (hit.osm_type || '') + '/' + (hit.osm_id || '');
+    return '<button type="button" class="osm-item" data-osm="' + esc(key) + '"><b>' + esc(nome) + '</b><span>' + esc(hit.display_name || '') + '</span></button>';
+  }).join('');
+  list.querySelectorAll('.osm-item[data-osm]').forEach((btn, i) => {
+    btn.addEventListener('click', () => scegliLocaleOsm(hits[i]));
+  });
+}
+
+function apriRicercaLocale() {
+  recensionePosto = null;
+  const cerca = document.getElementById('recensione-cerca');
+  const note = document.getElementById('recensione-note');
+  const scelto = document.getElementById('recensione-scelto');
+  const list = document.getElementById('recensione-risultati');
+  if (cerca) cerca.value = '';
+  if (note) note.value = '';
+  if (scelto) { scelto.hidden = true; scelto.innerHTML = ''; }
+  if (list) list.innerHTML = '';
+  closeBackdrop('recensione-backdrop');
+  openBackdrop('recensione-posto-backdrop');
 }
 
 function apriRecensionePasto(snap) {
   recensioneSnap = snap;
   recensioneStelle = 0;
-  recensionePos = null;
-  const nome = document.getElementById('recensione-nome');
-  if (nome) nome.value = '';
+  recensionePosto = null;
   disegnaStelleRecensione();
   openBackdrop('recensione-backdrop');
-  if (navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(pos => {
-      recensionePos = {
-        lat: Math.round(pos.coords.latitude * 1e5) / 1e5,
-        lng: Math.round(pos.coords.longitude * 1e5) / 1e5
-      };
-    }, function () {}, { enableHighAccuracy: true, timeout: 8000, maximumAge: 120000 });
-  }
 }
 
 async function salvaRecensionePasto() {
-  if (!recensioneSnap) return;
-  const nome = String((document.getElementById('recensione-nome') || {}).value || '').trim();
-  if (nome.length < 2) return toast('Scrivi il nome del posto', 'err');
-  if (recensioneStelle < 1) return toast('Scegli un voto da 1 a 5', 'err');
+  if (!recensioneSnap || !recensionePosto) return toast('Scegli il locale dalla ricerca', 'err');
+  if (!recensionePosto.nome || recensionePosto.lat == null) return toast('Servono nome e posizione del locale', 'err');
   const ids = await idsClientiRecensione(recensioneSnap.tappa);
   if (!ids.length) return toast('Cliente della tappa non trovato in anagrafica', 'err');
   const btn = document.getElementById('recensione-save');
@@ -1432,12 +1536,15 @@ async function salvaRecensionePasto() {
         body: JSON.stringify({
           action: 'upsert_recensione_ristorante',
           cliente_id: ids[i],
-          nome: nome,
+          nome: recensionePosto.nome,
           stelle: recensioneStelle,
+          note: String((document.getElementById('recensione-note') || {}).value || '').trim(),
           pasto: recensioneSnap.pasto,
           citta: recensioneSnap.citta || '',
-          lat: recensionePos ? recensionePos.lat : null,
-          lng: recensionePos ? recensionePos.lng : null,
+          lat: recensionePosto.lat,
+          lng: recensionePosto.lng,
+          sito: recensionePosto.sito || '',
+          osm_id: recensionePosto.osm_id || '',
           trasferta_id: recensioneSnap.trasferta_id || ''
         })
       });
@@ -1447,7 +1554,7 @@ async function salvaRecensionePasto() {
         throw new Error((row && row.message) || ('Recensione non salvata: ' + resp.status));
       }
     }
-    closeBackdrop('recensione-backdrop');
+    closeBackdrop('recensione-posto-backdrop');
     toast('Recensione salvata', 'ok');
   } catch (e) {
     toast(e.message || String(e), 'err');
@@ -1553,7 +1660,12 @@ async function salva() {
 
 document.getElementById('km-pick-close').addEventListener('click', () => closeBackdrop('km-pick-backdrop'));
 document.getElementById('recensione-skip').addEventListener('click', () => closeBackdrop('recensione-backdrop'));
+document.getElementById('recensione-posto-skip').addEventListener('click', () => closeBackdrop('recensione-posto-backdrop'));
 document.getElementById('recensione-save').addEventListener('click', salvaRecensionePasto);
+document.getElementById('recensione-cerca').addEventListener('input', () => {
+  clearTimeout(recensioneCercaTimer);
+  recensioneCercaTimer = setTimeout(cercaLocaleOsm, 1000);
+});
 document.getElementById('file-camera').addEventListener('change', e => onFile(e.target));
 document.getElementById('file-gallery').addEventListener('change', e => onFile(e.target));
 
