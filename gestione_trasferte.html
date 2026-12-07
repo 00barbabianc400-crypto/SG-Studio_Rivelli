@@ -210,6 +210,47 @@
     width: 100%; min-height: 56px; border: 1.5px solid var(--gray-200); border-radius: 8px;
     padding: 8px 10px; font-size: 13px; font-family: inherit; resize: vertical;
   }
+  .tappa-sec {
+    grid-column: 1 / -1;
+    background: var(--gray-100);
+    border: 1px solid var(--gray-200);
+    border-radius: 16px;
+    padding: 12px 14px 14px;
+  }
+  .tappa-sec-title {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 700; color: var(--blue-mid);
+    text-transform: uppercase; letter-spacing: .04em; margin-bottom: 10px;
+  }
+  .tappa-sec-title svg { width: 16px; height: 16px; stroke: var(--blue-main); fill: none; stroke-width: 1.7; }
+  .cli-row { display: grid; grid-template-columns: 1.4fr 1fr auto; gap: 10px; align-items: end; margin-bottom: 8px; }
+  .cli-field { min-width: 0; position: relative; }
+  .cli-field label { font-size: 11px; font-weight: 600; color: var(--gray-600); text-transform: uppercase; display: block; margin-bottom: 5px; }
+  .client-wrap { position: relative; }
+  .client-input, .cli-field select {
+    width: 100%; border: 1.5px solid var(--gray-200); border-radius: 12px;
+    padding: 10px 12px; font: inherit; font-size: 14px; background: #fff; color: var(--gray-800);
+  }
+  .client-input:focus, .cli-field select:focus { outline: none; border-color: var(--blue-main); }
+  .client-dropdown {
+    display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 30;
+    background: #fff; border: 1px solid var(--gray-200); border-radius: 12px;
+    box-shadow: var(--shadow-md); max-height: 220px; overflow: auto;
+  }
+  .client-dropdown.open { display: block; }
+  .client-dd-item { padding: 8px 12px; font-size: 14px; cursor: pointer; }
+  .client-dd-item:hover, .client-dd-item.focused { background: var(--blue-pale); }
+  .client-dd-item mark { background: transparent; color: var(--blue-main); font-weight: 700; }
+  .client-dd-empty { padding: 8px 12px; font-size: 13px; color: var(--gray-400); }
+  .cli-remove {
+    width: 36px; height: 36px; border-radius: 12px; border: 1px solid var(--gray-200);
+    background: #fff; color: var(--danger); cursor: pointer; margin-bottom: 2px;
+  }
+  .btn-add-cli {
+    appearance: none; border: 1px dashed var(--blue-main); background: #fff; color: var(--blue-main);
+    border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .field-row .tappa-sec, .nt-tappa-body .tappa-sec { margin-top: 12px; }
   .trasporto-intertappa {
     display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap;
     margin: 0 0 10px; padding: 12px 16px;
@@ -1033,6 +1074,10 @@ const TIPI_ATTIVITA = [
   { val: 'formazione', text: 'Formazione' },
   { val: 'altro', text: 'Altro' }
 ];
+const ICO_PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.2"/></svg>';
+const ICO_USERS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-2.8 2.8-4.5 5.5-4.5S14.4 16.2 15 19"/><circle cx="17" cy="9" r="2.2"/><path d="M16.2 14.6c1.8.3 3.2 1.6 3.8 3.4"/></svg>';
+let CATALOGO_CLIENTI = [];
+let CATALOGO_ATTIVITA = [];
 
 let sessionTrasferta = null;
 let sessionTrasfertaId = null;
@@ -2137,20 +2182,196 @@ function leggiMezziTrasportoTappa(tappaNum, orig) {
   return mezzi.length ? mezzi : null;
 }
 
-function renderTappaEditForm(tappa) {
-  const tipoOpts = TIPI_ATTIVITA.map(o => {
-    const sel = (tappa.tipo_attivita || '') === o.val ? ' selected' : '';
-    return `<option value="${esc(o.val)}"${sel}>${esc(o.text)}</option>`;
+function parseCatalogoOre(rows) {
+  const clienti = new Map();
+  const attivita = [];
+  (rows || []).forEach(row => {
+    if (!row || typeof row !== 'object') return;
+    if (row.Cliente || row.cliente) {
+      const nome = String(row.Cliente || row.cliente || '').trim();
+      if (!nome) return;
+      const id = row.id != null && row.id !== '' ? row.id : null;
+      const prev = clienti.get(nome.toLowerCase());
+      if (!prev || (id != null && prev.id == null)) clienti.set(nome.toLowerCase(), { id, nome });
+    } else if (row.Attivita) {
+      const a = String(row.Attivita).trim();
+      if (a) attivita.push(a);
+    }
+  });
+  return {
+    clienti: [...clienti.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'it')),
+    attivita: [...new Set(attivita)]
+  };
+}
+
+async function caricaCatalogoClienti() {
+  if (CATALOGO_CLIENTI.length) return;
+  const url = (SR_CONFIG && SR_CONFIG.WEBHOOK_TS_RETRIEVE) || '';
+  if (!url || typeof SRAuth === 'undefined' || !SRAuth.fetch) return;
+  try {
+    const resp = await SRAuth.fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({})
+    });
+    if (!resp.ok) return;
+    const raw = await resp.json();
+    const rows = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.data) ? raw.data : []);
+    const parsed = parseCatalogoOre(rows);
+    CATALOGO_CLIENTI = parsed.clienti;
+    CATALOGO_ATTIVITA = parsed.attivita;
+  } catch (_) {}
+}
+
+function risolviCliente(nome) {
+  const n = String(nome || '').trim().toLowerCase();
+  if (!n) return null;
+  return CATALOGO_CLIENTI.find(c => c.nome.toLowerCase() === n) || null;
+}
+
+function elencoAttivita(selected) {
+  const base = CATALOGO_ATTIVITA.length
+    ? CATALOGO_ATTIVITA.slice()
+    : TIPI_ATTIVITA.map(o => o.text);
+  const cur = String(selected || '').trim();
+  if (cur && !base.some(a => a.toLowerCase() === cur.toLowerCase())) base.unshift(cur);
+  return '<option value="">— seleziona —</option>' + base.map(a => {
+    const sel = cur && a.toLowerCase() === cur.toLowerCase() ? ' selected' : '';
+    return '<option value="' + esc(a) + '"' + sel + '>' + esc(a) + '</option>';
   }).join('');
+}
+
+function htmlRigaCliente(nome, id, attivita) {
+  const known = risolviCliente(nome);
+  const cid = id != null && id !== '' ? id : (known ? known.id : '');
+  return '<div class="cli-row" data-cli-row>'
+    + '<div class="cli-field"><label>Cliente</label><div class="client-wrap">'
+    + '<input type="text" class="client-input" data-cli-nome placeholder="Cerca cliente…" autocomplete="off" value="' + esc(nome || '') + '" data-cli-id="' + esc(cid == null ? '' : cid) + '">'
+    + '<div class="client-dropdown"></div></div></div>'
+    + '<div class="cli-field"><label>Attività</label><select data-cli-attivita>' + elencoAttivita(attivita) + '</select></div>'
+    + '<button type="button" class="cli-remove" data-cli-remove aria-label="Rimuovi cliente">×</button>'
+    + '</div>';
+}
+
+function htmlBloccoClienti(righe) {
+  const rows = (righe && righe.length) ? righe : [{ nome: '', id: '', attivita: '' }];
+  return '<div class="tappa-sec" data-cli-sec>'
+    + '<div class="tappa-sec-title">' + ICO_USERS + 'Clienti in questa tappa</div>'
+    + '<div data-cli-list>' + rows.map(r => htmlRigaCliente(r.nome, r.id, r.attivita)).join('') + '</div>'
+    + '<button type="button" class="btn-add-cli" data-cli-add>+ Aggiungi un nuovo cliente</button>'
+    + '</div>';
+}
+
+function righeClienteDaTesto(testo, attivita) {
+  const parts = String(testo || '').split('·').map(s => s.trim()).filter(Boolean);
+  if (!parts.length) return [{ nome: '', id: '', attivita: attivita || '' }];
+  return parts.map((nome, i) => ({ nome, id: '', attivita: i === 0 ? (attivita || '') : '' }));
+}
+
+function leggiRigheCliente(root) {
+  const out = [];
+  if (!root) return out;
+  root.querySelectorAll('[data-cli-row]').forEach(row => {
+    const inp = row.querySelector('[data-cli-nome]');
+    const nome = (inp && inp.value || '').trim();
+    if (!nome) return;
+    const known = risolviCliente(nome);
+    const idAttr = inp.getAttribute('data-cli-id');
+    const id = known ? known.id : (idAttr !== '' && idAttr != null ? idAttr : null);
+    if (known) inp.setAttribute('data-cli-id', known.id == null ? '' : known.id);
+    out.push({
+      id: id,
+      nome: known ? known.nome : nome,
+      attivita: (row.querySelector('[data-cli-attivita]')?.value || '').trim()
+    });
+  });
+  return out;
+}
+
+function bindBloccoClienti(root) {
+  if (!root || root.dataset.cliBound === '1') return;
+  root.dataset.cliBound = '1';
+  root.addEventListener('focusin', e => {
+    const inp = e.target.closest && e.target.closest('[data-cli-nome]');
+    if (!inp || !root.contains(inp)) return;
+    filtraClientiInput(inp);
+  });
+  root.addEventListener('input', e => {
+    const inp = e.target.closest && e.target.closest('[data-cli-nome]');
+    if (!inp) return;
+    inp.setAttribute('data-cli-id', '');
+    filtraClientiInput(inp);
+  });
+  root.addEventListener('click', e => {
+    if (e.target.closest('[data-cli-add]')) {
+      const list = root.querySelector('[data-cli-list]');
+      if (list) list.insertAdjacentHTML('beforeend', htmlRigaCliente('', '', ''));
+      return;
+    }
+    if (e.target.closest('[data-cli-remove]')) {
+      const rows = root.querySelectorAll('[data-cli-row]');
+      const row = e.target.closest('[data-cli-row]');
+      if (rows.length <= 1) {
+        const inp = row && row.querySelector('[data-cli-nome]');
+        if (inp) { inp.value = ''; inp.setAttribute('data-cli-id', ''); }
+        const sel = row && row.querySelector('[data-cli-attivita]');
+        if (sel) sel.value = '';
+        return;
+      }
+      if (row) row.remove();
+    }
+  });
+  root.addEventListener('focusout', e => {
+    const dd = e.target.closest && e.target.closest('.client-wrap');
+    if (!dd) return;
+    setTimeout(() => {
+      const box = dd.querySelector('.client-dropdown');
+      if (box) box.classList.remove('open');
+    }, 160);
+  });
+}
+
+function filtraClientiInput(inp) {
+  const wrap = inp.closest('.client-wrap');
+  const dd = wrap && wrap.querySelector('.client-dropdown');
+  if (!dd) return;
+  const q = String(inp.value || '').trim().toLowerCase();
+  const list = q ? CATALOGO_CLIENTI.filter(c => c.nome.toLowerCase().includes(q)) : CATALOGO_CLIENTI;
+  dd.innerHTML = '';
+  if (!list.length) {
+    dd.innerHTML = '<div class="client-dd-empty">Nessun risultato</div>';
+  } else {
+    list.forEach(c => {
+      const el = document.createElement('div');
+      el.className = 'client-dd-item';
+      if (q) {
+        const idx = c.nome.toLowerCase().indexOf(q);
+        el.innerHTML = esc(c.nome.slice(0, idx)) + '<mark>' + esc(c.nome.slice(idx, idx + q.length)) + '</mark>' + esc(c.nome.slice(idx + q.length));
+      } else el.textContent = c.nome;
+      el.addEventListener('mousedown', ev => {
+        ev.preventDefault();
+        inp.value = c.nome;
+        inp.setAttribute('data-cli-id', c.id == null ? '' : c.id);
+        dd.classList.remove('open');
+      });
+      dd.appendChild(el);
+    });
+  }
+  dd.classList.add('open');
+}
+
+function renderTappaEditForm(tappa) {
   const pernOn = tappa.pernottamento ? 'checked' : '';
+  const righe = (tappa.clienti && tappa.clienti.length)
+    ? tappa.clienti
+    : righeClienteDaTesto(tappa.cliente_attivita, tappa.tipo_attivita);
   return `
     <div class="tappa-edit">
-      <div class="pren-field"><label>Città</label><input type="text" data-tappa-field="citta" value="${esc(tappa.citta || '')}"></div>
+      <div class="pren-field"><label>Città / destinazione</label><input type="text" data-tappa-field="citta" value="${esc(tappa.citta || '')}" placeholder="es. Bologna"></div>
       <div class="pren-field"><label>Data arrivo</label><input type="date" data-tappa-field="data_arrivo" value="${esc(String(tappa.data_arrivo || '').slice(0, 10))}"></div>
-      <div class="pren-field"><label>Data partenza</label><input type="date" data-tappa-field="data_partenza" value="${esc(String(tappa.data_partenza || '').slice(0, 10))}"></div>
+      <div class="pren-field"><label>Data partenza da questa città</label><input type="date" data-tappa-field="data_partenza" value="${esc(String(tappa.data_partenza || '').slice(0, 10))}"></div>
       <div class="date-order-hint" data-date-hint style="grid-column:1/-1"></div>
-      <div class="pren-field" style="grid-column:1/-1"><label>Cliente / attività</label><input type="text" data-tappa-field="cliente_attivita" value="${esc(tappa.cliente_attivita || '')}"></div>
-      <div class="pren-field"><label>Tipo attività</label><select data-tappa-field="tipo_attivita">${tipoOpts}</select></div>
+      ${htmlBloccoClienti(righe)}
       <div class="pren-field">
         <label>Pernottamento</label>
         <div class="switch-row">
@@ -2160,7 +2381,7 @@ function renderTappaEditForm(tappa) {
       </div>
       <div class="pren-field tappa-edit-note">
         <label>Note della tappa</label>
-        <textarea data-tappa-field="note" placeholder="Note per questa tappa">${esc(tappa.note || '')}</textarea>
+        <textarea data-tappa-field="note" placeholder="es. Portare documentazione...">${esc(tappa.note || '')}</textarea>
       </div>
     </div>
   `;
@@ -2196,14 +2417,16 @@ function leggiItinerarioDaDom() {
     const n = Number(block.dataset.tappa);
     const orig = (sessionTrasferta?.itinerario || []).find(t => t.tappa === n) || {};
     const pernEl = block.querySelector('[data-tappa-field=pernottamento]');
+    const clienti = leggiRigheCliente(block);
     out.push({
       tappa: n,
       _db_id: block.dataset.dbId ? Number(block.dataset.dbId) : (orig._db_id ?? null),
       citta: block.querySelector('[data-tappa-field=citta]')?.value.trim() || '',
       data_arrivo: block.querySelector('[data-tappa-field=data_arrivo]')?.value || '',
       data_partenza: block.querySelector('[data-tappa-field=data_partenza]')?.value || '',
-      cliente_attivita: block.querySelector('[data-tappa-field=cliente_attivita]')?.value.trim() || '',
-      tipo_attivita: block.querySelector('[data-tappa-field=tipo_attivita]')?.value || '',
+      cliente_attivita: clienti.map(c => c.nome).join(' · '),
+      tipo_attivita: (clienti[0] && clienti[0].attivita) || '',
+      clienti: clienti,
       pernottamento: !!pernEl?.checked,
       mezzo_per_raggiungere: leggiMezziTrasportoTappa(n, orig),
       servizi: orig.servizi || null,
@@ -2607,6 +2830,7 @@ function renderTrasferta(trasferta, trasfertaId) {
 
   bindSwitchLabels(container);
   bindTappaEditFields(container);
+  container.querySelectorAll('[data-cli-sec]').forEach(bindBloccoClienti);
   const overlay = document.getElementById('fase-dettaglio');
   if (overlay) {
     overlay.classList.add('show');
@@ -3223,7 +3447,7 @@ function ntTappaStub(uid) {
   return {
     tappa: ntTappaIndex(uid),
     citta: ntVal(`nt-${uid}-citta`),
-    cliente_attivita: ntVal(`nt-${uid}-cliente`),
+    cliente_attivita: leggiRigheCliente(document.getElementById(`nt-tappa-${uid}`)).map(c => c.nome).join(' · '),
     data_arrivo: ntVal(`nt-${uid}-arrivo`),
     data_partenza: ntVal(`nt-${uid}-partenza`) || ntVal(`nt-${uid}-arrivo`),
     pernottamento: ntVal(`nt-${uid}-pernotto`) === 'si',
@@ -3412,30 +3636,13 @@ function ntAddTappa() {
         </div>
       </div>
       <div class="date-order-hint" id="nt-${uid}-date-hint"></div>
-      <div class="field-row">
-        <div class="field">
-          <label>Cliente / Attività <span class="req">*</span></label>
-          <input type="text" id="nt-${uid}-cliente" placeholder="es. Nome cliente">
-        </div>
-        <div class="field" style="max-width:200px">
-          <label>Tipo attività</label>
-          <select id="nt-${uid}-tipo">
-            <option value="">— seleziona —</option>
-            <option value="audit">Audit / Ispezione</option>
-            <option value="sopralluogo">Sopralluogo</option>
-            <option value="formazione">Formazione</option>
-            <option value="riunione">Riunione</option>
-            <option value="consulenza">Consulenza</option>
-            <option value="altro">Altro</option>
-          </select>
-        </div>
-        <div class="field" style="max-width:140px">
-          <label>Pernottamento</label>
-          <select id="nt-${uid}-pernotto">
-            <option value="no">No</option>
-            <option value="si">Sì</option>
-          </select>
-        </div>
+      <div id="nt-${uid}-clienti"></div>
+      <div class="field" style="max-width:180px;margin-top:12px">
+        <label>Pernottamento</label>
+        <select id="nt-${uid}-pernotto">
+          <option value="no">No</option>
+          <option value="si">Sì</option>
+        </select>
       </div>
       <div class="field">
         <label>Note della tappa</label>
@@ -3447,6 +3654,11 @@ function ntAddTappa() {
       </div>
     </div>`;
   container.appendChild(card);
+  const cliHost = document.getElementById(`nt-${uid}-clienti`);
+  if (cliHost) {
+    cliHost.innerHTML = htmlBloccoClienti([{ nome: '', id: '', attivita: '' }]);
+    bindBloccoClienti(cliHost.querySelector('[data-cli-sec]'));
+  }
   ntRinumera();
   if (!isFirst) {
     const cards = [...container.querySelectorAll('.nt-tappa-card')];
@@ -3611,8 +3823,9 @@ function ntBuildJSON() {
       citta: ntVal(`nt-${uid}-citta`),
       data_arrivo: ntVal(`nt-${uid}-arrivo`),
       data_partenza: ntVal(`nt-${uid}-partenza`),
-      cliente_attivita: ntVal(`nt-${uid}-cliente`),
-      tipo_attivita: ntVal(`nt-${uid}-tipo`),
+      cliente_attivita: leggiRigheCliente(card).map(c => c.nome).join(' · '),
+      tipo_attivita: (leggiRigheCliente(card)[0] && leggiRigheCliente(card)[0].attivita) || '',
+      clienti: leggiRigheCliente(card),
       pernottamento: ntVal(`nt-${uid}-pernotto`) === 'si',
       mezzo_per_raggiungere: mezzi.length ? mezzi : null,
       servizi: servizi.length ? JSON.parse(ST().serializeServizi(servizi)) : null,
@@ -3656,7 +3869,11 @@ function ntValida() {
     const uid = cards[i].id.replace('nt-tappa-', '');
     if (!ntVal(`nt-${uid}-citta`)) return `Tappa ${i+1}: inserisci la città`;
     if (!ntVal(`nt-${uid}-arrivo`)) return `Tappa ${i+1}: inserisci data arrivo`;
-    if (!ntVal(`nt-${uid}-cliente`)) return `Tappa ${i+1}: inserisci cliente/attività`;
+    const clientiNt = leggiRigheCliente(cards[i]);
+    if (!clientiNt.length) return `Tappa ${i+1}: scegli un cliente dalla tendina`;
+    if (CATALOGO_CLIENTI.length && clientiNt.some(c => c.id == null)) {
+      return `Tappa ${i+1}: scegli il cliente dall'elenco`;
+    }
     const arrivo = ntVal(`nt-${uid}-arrivo`);
     const partenza = ntVal(`nt-${uid}-partenza`) || arrivo;
     if (arrivo && partenza && partenza < arrivo) {
@@ -3945,6 +4162,7 @@ document.getElementById('nt-panel')?.addEventListener('click', e => {
       location.replace('index.html');
       return;
     }
+    caricaCatalogoClienti();
   } catch (ex) {
     if (SRAuth.isNotEnabledError(ex)) SRAuth.redirectNotEnabled();
     else SRAuth.redirectToLogin('api');
