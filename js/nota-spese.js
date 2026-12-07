@@ -1025,6 +1025,38 @@
     { id: 'fattura', label: 'Fattura' }
   ];
 
+  function testoConsiglio(v) {
+    return String(v || '').trim().toLowerCase();
+  }
+
+  function filtraConsigliPasto(list, pasto, citta) {
+    const p = testoConsiglio(pasto);
+    const c = testoConsiglio(citta);
+    if (!p) return [];
+    return (Array.isArray(list) ? list : []).filter(rec => {
+      if (!rec || typeof rec !== 'object') return false;
+      return testoConsiglio(rec.pasto) === p && testoConsiglio(rec.citta) === c;
+    });
+  }
+
+  function indirizzoDaPhoton(feature) {
+    const p = feature && feature.properties;
+    if (!p || typeof p !== 'object') return '';
+    const via = [p.street, p.housenumber].filter(Boolean).join(' ').trim();
+    const luogo = [p.postcode, p.city || p.locality || p.town || p.village].filter(Boolean).join(' ').trim();
+    return [via, luogo].filter(Boolean).join(', ');
+  }
+
+  function linkPortamiQui(lat, lng) {
+    const la = Number(lat);
+    const ln = Number(lng);
+    if (!Number.isFinite(la) || !Number.isFinite(ln)) return '';
+    if (la < -90 || la > 90 || ln < -180 || ln > 180) return '';
+    const rla = Math.round(la * 1e5) / 1e5;
+    const rln = Math.round(ln * 1e5) / 1e5;
+    return 'https://www.google.com/maps/dir/?api=1&destination=' + rla + ',' + rln;
+  }
+
   global.SRNotaSpese = {
     todayYmdRome,
     toYmd,
@@ -1109,6 +1141,9 @@
     CATEGORIE,
     PASTI,
     MEZZI,
-    TIPI
+    TIPI,
+    filtraConsigliPasto,
+    indirizzoDaPhoton,
+    linkPortamiQui
   };
 })(typeof window !== 'undefined' ? window : globalThis);

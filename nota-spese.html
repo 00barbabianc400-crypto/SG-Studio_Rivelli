@@ -138,6 +138,30 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
   font-size: 13px; color: var(--text-2); margin-bottom: 14px; padding: 10px 12px;
   background: #f5f8ff; border: 1px solid #dbeafe; border-radius: var(--r2);
 }
+#compose-consigli {
+  display: flex; flex-direction: column; gap: 8px;
+  overflow-y: auto; max-height: min(36vh, 240px);
+  padding: 0 18px 8px; flex: 0 1 auto; min-height: 0;
+}
+#compose-consigli[hidden] { display: none; }
+#compose-backdrop .modal-body { flex: 0 0 auto; overflow: visible; }
+#compose-backdrop .modal-foot { flex-shrink: 0; }
+.consiglio {
+  border: 1px solid #eceef2; background: #fff; border-radius: 16px;
+  padding: 10px 12px; box-shadow: 0 2px 8px rgba(17, 24, 39, .06);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.consiglio-top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.consiglio-nome { font-size: 14px; font-weight: 700; }
+.consiglio-stelle { color: #e0a106; letter-spacing: 1px; font-size: 13px; white-space: nowrap; }
+.consiglio-chi { font-size: 12px; color: var(--text-2); }
+.consiglio-nota { margin: 0; font-size: 13px; }
+.consiglio-maps {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin-top: 4px;
+  background: #eff6ff; color: #1d4ed8; border: 1px solid #dbeafe;
+  border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600; text-decoration: none;
+}
+.consiglio-maps svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.7; }
 .list-item {
   display: flex; justify-content: space-between; gap: 10px; align-items: center;
   width: 100%; padding: 10px 4px; border: none; border-bottom: 1px solid var(--border);
@@ -403,6 +427,7 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
 <div class="modal-backdrop" id="compose-backdrop" aria-hidden="true">
   <div class="modal-sc" role="dialog" aria-modal="true" aria-labelledby="compose-title">
     <div class="modal-head"><h2 id="compose-title">Documento</h2></div>
+    <div id="compose-consigli" hidden></div>
     <div class="modal-body">
       <div class="compose-ctx" id="compose-ctx">—</div>
       <div id="compose-body"></div>
@@ -452,7 +477,7 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
 
 <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.0/lib/msal-browser.min.js"></script>
 <script src="js/config.js?v=86"></script>
-<script src="js/nota-spese.js?v=115"></script>
+<script src="js/nota-spese.js?v=116"></script>
 <script src="js/upload-file-guard.js?v=82"></script>
 <script src="js/scontrini.js?v=43"></script>
 <script src="js/auth.js?v=85"></script>
@@ -760,8 +785,42 @@ function renderChoices(list, selected) {
   }).join('');
 }
 
+function stelleConsiglio(n) {
+  const v = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));
+  return '★★★★★'.slice(0, v) + '☆☆☆☆☆'.slice(0, 5 - v);
+}
+
+function renderConsigliPasto() {
+  const box = document.getElementById('compose-consigli');
+  if (!box) return;
+  const visibile = state.phase === 'tipo' && isDestTappa() && pastoDaRecensire(state.categoria, state.pasto);
+  const list = visibile
+    ? SRNotaSpese.filtraConsigliPasto(recensioniCliente, state.pasto, state.tappa && state.tappa.citta)
+    : [];
+  if (!list.length) {
+    box.hidden = true;
+    box.innerHTML = '';
+    return;
+  }
+  const pin = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.2"/></svg>';
+  box.hidden = false;
+  box.innerHTML = list.map(rec => {
+    const nota = String(rec.note || '').trim();
+    const href = SRNotaSpese.linkPortamiQui(rec.lat, rec.lng);
+    const voto = Math.max(0, Math.min(5, Math.round(Number(rec.stelle) || 0)));
+    return '<article class="consiglio">'
+      + '<div class="consiglio-top"><span class="consiglio-nome">' + esc(rec.nome || 'Locale') + '</span>'
+      + '<span class="consiglio-stelle" aria-label="' + voto + ' stelle">' + stelleConsiglio(voto) + '</span></div>'
+      + '<div class="consiglio-chi">' + esc(rec.autore || 'Un collega') + '</div>'
+      + (nota ? '<p class="consiglio-nota">' + esc(nota) + '</p>' : '')
+      + (href ? '<a class="consiglio-maps" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer">' + pin + 'Portami qui</a>' : '')
+      + '</article>';
+  }).join('');
+}
+
 function renderCompose() {
   document.getElementById('compose-ctx').textContent = selectionLabel();
+  renderConsigliPasto();
   const body = document.getElementById('compose-body');
   const back = document.getElementById('compose-back');
   const next = document.getElementById('compose-next');
@@ -992,6 +1051,7 @@ function fillLista(boxId, list, emptyMsg) {
 }
 
 let recensioniPerNota = new Map();
+let recensioniCliente = [];
 const recensioniNoteSessione = new Map();
 
 function chipRecensioneScontrino(it, i) {
@@ -1071,8 +1131,21 @@ function fillListaNode(box, list, emptyMsg) {
   });
 }
 
+function accumulaRecensioni(list) {
+  (Array.isArray(list) ? list : []).forEach(rec => {
+    if (!rec || typeof rec !== 'object') return;
+    if (rec.nota_id) recensioniPerNota.set(String(rec.nota_id), rec);
+    const id = rec.id ? String(rec.id) : '';
+    if (id && recensioniCliente.some(x => String(x.id) === id)) return;
+    if (!id && rec.nota_id && recensioniCliente.some(x => String(x.nota_id) === String(rec.nota_id))) return;
+    recensioniCliente.push(rec);
+  });
+}
+
 async function caricaRecensioniPerNote() {
-  recensioniPerNota = new Map(recensioniNoteSessione);
+  recensioniPerNota = new Map();
+  recensioniCliente = [];
+  recensioniNoteSessione.forEach(rec => accumulaRecensioni([rec]));
   if (vistaKm || !isDestTappa() || !state.tappa) return;
   let ids = [];
   try { ids = await idsClientiRecensione(state.tappa); } catch (_) { ids = []; }
@@ -1090,9 +1163,7 @@ async function caricaRecensioniPerNote() {
       if (typeof list === 'string') {
         try { list = JSON.parse(list); } catch (_) { list = []; }
       }
-      (Array.isArray(list) ? list : []).forEach(rec => {
-        if (rec && rec.nota_id) recensioniPerNota.set(String(rec.nota_id), rec);
-      });
+      accumulaRecensioni(Array.isArray(list) ? list : []);
     } catch (_) {}
   }
 }
@@ -1112,6 +1183,7 @@ async function renderLista() {
   renderAltreTappe();
   const labO = document.querySelector('#card-lista-ordinaria .step-label');
   if (labO && !vistaKm) labO.textContent = 'Già caricati · oggi';
+  if (document.getElementById('compose-backdrop').classList.contains('open')) renderConsigliPasto();
 }
 
 function apriNotaViewer(it, pool) {
@@ -1622,6 +1694,38 @@ function mostraLocaleManuale() {
   if (scelto) { scelto.hidden = true; scelto.innerHTML = ''; }
   if (manuale) manuale.hidden = false;
   document.querySelectorAll('#recensione-risultati .osm-item').forEach(el => el.classList.remove('is-on'));
+  const ind = document.getElementById('recensione-indirizzo');
+  if (ind) ind.value = '';
+  chiediPosizioneManuale();
+}
+
+function chiediPosizioneManuale() {
+  if (!navigator.geolocation) {
+    toast('Posizione non disponibile: scrivi l\'indirizzo');
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const campo = document.getElementById('recensione-indirizzo');
+    if (!campo || String(campo.value || '').trim()) return;
+    let addr = '';
+    try { addr = await indirizzoDaPosizione(pos.coords.latitude, pos.coords.longitude); } catch (_) { addr = ''; }
+    if (String(campo.value || '').trim()) return;
+    if (addr) campo.value = addr;
+    else toast('Posizione rilevata: completa l\'indirizzo');
+  }, () => {
+    toast('Posizione non concessa: scrivi l\'indirizzo');
+  }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+}
+
+async function indirizzoDaPosizione(lat, lng) {
+  const la = Number(lat);
+  const ln = Number(lng);
+  if (!Number.isFinite(la) || !Number.isFinite(ln)) return '';
+  const resp = await fetch('https://photon.komoot.io/reverse?lat=' + encodeURIComponent(la) + '&lon=' + encodeURIComponent(ln), { headers: { Accept: 'application/json' } });
+  if (!resp.ok) return '';
+  const data = await resp.json();
+  const feat = data && (data.features && data.features[0] || (data.properties ? data : null));
+  return SRNotaSpese.indirizzoDaPhoton(feat);
 }
 
 async function geocodificaManuale(nome, indirizzo) {
@@ -1743,7 +1847,10 @@ async function salvaRecensionePasto() {
     }
     closeBackdrop('recensione-posto-backdrop');
     if (recensioneSnap && recensioneSnap.nota_id) {
+      const gia = recensioneSnap.recensione || {};
+      const utente = SRAuth.getUser && SRAuth.getUser();
       recensioniNoteSessione.set(String(recensioneSnap.nota_id), {
+        id: gia.id || ('rv_' + recensioneSnap.nota_id),
         nota_id: recensioneSnap.nota_id,
         stelle: recensioneStelle,
         nome: recensionePosto.nome,
@@ -1752,7 +1859,10 @@ async function salvaRecensionePasto() {
         lng: recensionePosto.lng,
         sito: recensionePosto.sito || '',
         osm_id: recensionePosto.osm_id || '',
-        note: String((document.getElementById('recensione-note') || {}).value || '').trim()
+        note: String((document.getElementById('recensione-note') || {}).value || '').trim(),
+        pasto: recensioneSnap.pasto || '',
+        citta: recensioneSnap.citta || '',
+        autore: gia.autore || (utente && (utente.name || utente.nome)) || ''
       });
     }
     renderLista();
