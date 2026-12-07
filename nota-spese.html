@@ -170,18 +170,26 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
   display: flex; gap: 10px; justify-content: flex-end; align-items: center;
   padding: 12px 18px 16px; border-top: 1px solid var(--border);
 }
+#recensione-backdrop .modal-sc,
+#recensione-posto-backdrop .modal-sc { width: min(560px, 100%); }
+#recensione-backdrop .modal-body { text-align: center; }
 #recensione-backdrop .modal-foot { justify-content: center; }
-.star-row { display: flex; gap: 2px; }
+.star-row { display: flex; gap: 6px; justify-content: center; margin: 8px 0 4px; }
 .star-btn {
   appearance: none; border: none; background: transparent; padding: 2px; cursor: pointer; color: #d1d5db;
 }
-.star-btn svg { width: 28px; height: 28px; display: block; }
+.star-btn svg { width: 36px; height: 36px; display: block; }
 .star-btn.is-on { color: #e0a106; }
 .star-btn.is-on svg { fill: currentColor; }
 .osm-list { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
 .osm-item {
-  text-align: left; width: 100%; border: 1px solid var(--border); background: #fff;
-  border-radius: 12px; padding: 8px 10px; font: inherit; cursor: pointer;
+  text-align: left; width: 100%; border: 1px solid #eceef2; background: #fff;
+  border-radius: 16px; padding: 10px 12px; font: inherit; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(17, 24, 39, .06);
+}
+.osm-empty {
+  margin: 8px 0 0; padding: 10px 12px; border-radius: 16px;
+  background: #f3f4f6; color: #6b7280; font-size: 13px; text-align: center;
 }
 .osm-item.is-on { border-color: var(--blue); background: #f5f8ff; }
 .osm-item b { display: block; font-size: 14px; }
@@ -297,7 +305,7 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
   <div class="modal-sc" role="dialog" aria-modal="true" aria-labelledby="recensione-title">
     <div class="modal-head"><h2 id="recensione-title">Com'era il posto?</h2></div>
     <div class="modal-body">
-      <p style="margin:0 0 12px;color:var(--text-2);font-size:14px">Un voto. Da quattro stelle in su ti chiediamo quale locale consigliare.</p>
+      <p style="margin:0 0 4px;color:var(--text);font-size:15px;font-weight:600">Lascia un voto al posto</p>
       <div class="star-row" id="recensione-stelle"></div>
     </div>
     <div class="modal-foot">
@@ -311,8 +319,8 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
     <div class="modal-head"><h2 id="recensione-posto-title">Quale locale?</h2></div>
     <div class="modal-body">
       <div class="field">
-        <label for="recensione-cerca">Cerca su OpenStreetMap</label>
-        <input type="search" id="recensione-cerca" maxlength="80" placeholder="Nome del ristorante" autocomplete="off">
+        <label for="recensione-cerca">Cerca il locale</label>
+        <input type="search" id="recensione-cerca" maxlength="80" placeholder="Nome del ristorante o del bar" autocomplete="off">
       </div>
       <div id="recensione-risultati" class="osm-list"></div>
       <div id="recensione-scelto" class="osm-picked" hidden></div>
@@ -1436,25 +1444,21 @@ function disegnaStelleRecensione() {
   });
 }
 
-function sitoDaOsm(hit) {
-  const tags = (hit && hit.extratags) || {};
-  const raw = String(tags.website || tags['contact:website'] || '').trim();
-  return /^https?:\/\//i.test(raw) ? raw : '';
-}
-
 function scegliLocaleOsm(hit) {
-  const lat = Number(hit && hit.lat);
-  const lng = Number(hit && hit.lon);
+  const coords = hit && hit.geometry && hit.geometry.coordinates;
+  const p = (hit && hit.properties) || {};
+  const lng = Number(coords && coords[0]);
+  const lat = Number(coords && coords[1]);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-  const nome = String((hit && (hit.name || (hit.namedetails && hit.namedetails.name))) || '').trim()
-    || String(hit.display_name || '').split(',')[0].trim();
+  const nome = String(p.name || '').trim();
+  const indirizzo = [p.street, p.housenumber, p.postcode, p.city || p.town || p.village].filter(Boolean).join(' ');
   recensionePosto = {
     nome: nome,
     lat: Math.round(lat * 1e5) / 1e5,
     lng: Math.round(lng * 1e5) / 1e5,
-    sito: sitoDaOsm(hit),
-    osm_id: hit.osm_type && hit.osm_id ? (hit.osm_type + '/' + hit.osm_id) : '',
-    indirizzo: String(hit.display_name || '').trim()
+    sito: '',
+    osm_id: p.osm_type && p.osm_id ? (p.osm_type + '/' + p.osm_id) : '',
+    indirizzo: indirizzo
   };
   const box = document.getElementById('recensione-scelto');
   if (box) {
@@ -1476,26 +1480,35 @@ async function cercaLocaleOsm() {
     return;
   }
   const citta = recensioneSnap && recensioneSnap.citta ? String(recensioneSnap.citta) : '';
-  const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&extratags=1&namedetails=1&limit=5&countrycodes=it&q='
-    + encodeURIComponent(citta ? (q + ', ' + citta) : q);
+  const url = 'https://photon.komoot.io/api/?limit=6&q=' + encodeURIComponent(citta ? (q + ' ' + citta) : q);
   let hits = [];
   try {
     const resp = await fetch(url, { headers: { Accept: 'application/json' } });
-    if (resp.ok) hits = await resp.json();
+    if (!resp.ok) throw new Error('ricerca non disponibile');
+    const data = await resp.json();
+    hits = (data && data.features) || [];
   } catch (_) {
-    hits = [];
-  }
-  if (!Array.isArray(hits) || !hits.length) {
-    list.innerHTML = '<p class="osm-item" style="cursor:default">Nessun locale trovato</p>';
+    list.innerHTML = '<p class="osm-empty">Ricerca non disponibile. Riprova tra un attimo.</p>';
     return;
   }
-  list.innerHTML = hits.map(hit => {
-    const nome = String(hit.name || (hit.namedetails && hit.namedetails.name) || hit.display_name || '').split(',')[0];
-    const key = (hit.osm_type || '') + '/' + (hit.osm_id || '');
-    return '<button type="button" class="osm-item" data-osm="' + esc(key) + '"><b>' + esc(nome) + '</b><span>' + esc(hit.display_name || '') + '</span></button>';
+  const locali = hits.filter(hit => {
+    const v = String((hit.properties && hit.properties.osm_value) || '');
+    return !v || /restaurant|cafe|bar|pub|fast_food|biergarten|food_court|ice_cream/.test(v);
+  });
+  const show = locali.length ? locali : hits;
+  if (!show.length) {
+    list.innerHTML = '<p class="osm-empty">Nessun locale trovato</p>';
+    return;
+  }
+  list.innerHTML = show.map(hit => {
+    const p = hit.properties || {};
+    const nome = String(p.name || q);
+    const dove = [p.street, p.city || p.town || p.village, p.state].filter(Boolean).join(', ');
+    const key = (p.osm_type || '') + '/' + (p.osm_id || '');
+    return '<button type="button" class="osm-item" data-osm="' + esc(key) + '"><b>' + esc(nome) + '</b><span>' + esc(dove) + '</span></button>';
   }).join('');
   list.querySelectorAll('.osm-item[data-osm]').forEach((btn, i) => {
-    btn.addEventListener('click', () => scegliLocaleOsm(hits[i]));
+    btn.addEventListener('click', () => scegliLocaleOsm(show[i]));
   });
 }
 
