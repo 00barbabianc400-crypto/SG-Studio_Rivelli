@@ -154,6 +154,12 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
   background: #eff6ff; color: var(--blue); border: 1px solid #dbeafe;
 }
 .list-item-info svg { width: 16px; height: 16px; }
+.list-item-wrap { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 4px 0 10px; border-bottom: 1px solid var(--border); }
+.list-item-wrap .list-item { border-bottom: none; width: 100%; padding-bottom: 0; }
+.ns-rec-chip {
+  appearance: none; border: 1px solid #dbeafe; background: #eff6ff; color: #1d4ed8;
+  border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
 .modal-backdrop {
   position: fixed; inset: 0; z-index: 3000; background: rgba(10,22,40,.45);
   display: none; align-items: flex-end; justify-content: center; padding: 16px;
@@ -957,16 +963,41 @@ function fillLista(boxId, list, emptyMsg) {
     const voce = (SRNotaSpese.labelVoce && SRNotaSpese.labelVoce(it))
       || ((it.categoria || '') + (it.pasto ? ' · ' + it.pasto : '') + (it.mezzo ? ' · ' + it.mezzo : '') + (it.dettaglio ? ' · ' + it.dettaglio : ''));
     const tipoLabel = isKm ? 'Rimborso' : (it.tipo || '');
-    return '<button type="button" class="list-item" data-view-idx="' + i + '" title="Apri giustificativo">'
+    const recChip = chipRecensioneScontrino(it, i);
+    return '<div class="list-item-wrap"><button type="button" class="list-item" data-view-idx="' + i + '" title="Apri giustificativo">'
       + '<span class="choice-ico" style="width:34px;height:34px;border-radius:9px">' + catIco + '</span>'
       + '<span class="list-item-main">' + esc(tipoLabel) + ' · ' + esc(voce) + '</span>'
       + '<strong class="list-item-amt">' + esc(amt) + '</strong>'
       + '<span class="list-item-info">' + ICO_INFO + '</span>'
-      + '</button>';
+      + '</button>' + recChip + '</div>';
   }).join('');
   box.querySelectorAll('[data-view-idx]').forEach(btn => {
     btn.addEventListener('click', () => apriNotaViewer(list[Number(btn.dataset.viewIdx)], list));
   });
+  box.querySelectorAll('[data-rec-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const it = list[Number(btn.getAttribute('data-rec-idx'))];
+      if (!it || !state.tappa) return;
+      apriRecensionePasto({
+        pasto: it.pasto,
+        citta: state.tappa.citta,
+        trasferta_id: state.tappa.trasferta_id,
+        tappa: state.tappa,
+        nota_id: it.id,
+        recensione: recensioniPerNota.get(String(it.id)) || null
+      });
+    });
+  });
+}
+
+let recensioniPerNota = new Map();
+const recensioniNoteSessione = new Map();
+
+function chipRecensioneScontrino(it, i) {
+  if (vistaKm || !isDestTappa() || !pastoDaRecensire(it && it.categoria, it && it.pasto)) return '';
+  const gia = recensioniPerNota.get(String(it.id));
+  const label = gia ? 'Modifica la recensione' : 'Lascia una recensione';
+  return '<button type="button" class="ns-rec-chip" data-rec-idx="' + i + '">' + label + '</button>';
 }
 
 function noteDellaVista(list) {
@@ -1039,7 +1070,34 @@ function fillListaNode(box, list, emptyMsg) {
   });
 }
 
-function renderLista() {
+async function caricaRecensioniPerNote() {
+  recensioniPerNota = new Map(recensioniNoteSessione);
+  if (vistaKm || !isDestTappa() || !state.tappa) return;
+  let ids = [];
+  try { ids = await idsClientiRecensione(state.tappa); } catch (_) { ids = []; }
+  for (let i = 0; i < ids.length; i++) {
+    try {
+      const resp = await SRAuth.fetch(SR_CONFIG.WEBHOOK_APPEND_NOTA_SPESA, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get_recensioni_ristorante', cliente_id: ids[i] })
+      });
+      const data = await resp.json().catch(() => null);
+      const row = Array.isArray(data) ? (data.find(r => r && r.recensioni_ristoranti != null) || data[0]) : data;
+      if (!row || row.action === 'error' || row.ok === false) continue;
+      let list = row.recensioni_ristoranti;
+      if (typeof list === 'string') {
+        try { list = JSON.parse(list); } catch (_) { list = []; }
+      }
+      (Array.isArray(list) ? list : []).forEach(rec => {
+        if (rec && rec.nota_id) recensioniPerNota.set(String(rec.nota_id), rec);
+      });
+    } catch (_) {}
+  }
+}
+
+async function renderLista() {
+  await caricaRecensioniPerNote();
   const tappaList = state.tappa
     ? noteDellaVista(SRNotaSpese.parseNotaSpeseJson(state.tappa.nota_spese_json))
     : [];
@@ -1600,7 +1658,9 @@ function apriRicercaLocale() {
 
 function apriRecensionePasto(snap) {
   recensioneSnap = snap;
-  recensioneStelle = 0;
+  recensioneStelle = snap && snap.recensione && Number(snap.recensione.stelle) >= 1
+    ? Number(snap.recensione.stelle)
+    : 0;
   recensionePosto = null;
   disegnaStelleRecensione();
   openBackdrop('recensione-backdrop');
@@ -1640,6 +1700,7 @@ async function salvaRecensionePasto() {
           lng: recensionePosto.lng,
           sito: recensionePosto.sito || '',
           osm_id: recensionePosto.osm_id || '',
+          nota_id: recensioneSnap.nota_id || '',
           trasferta_id: recensioneSnap.trasferta_id || ''
         })
       });
@@ -1650,6 +1711,10 @@ async function salvaRecensionePasto() {
       }
     }
     closeBackdrop('recensione-posto-backdrop');
+    if (recensioneSnap && recensioneSnap.nota_id) {
+      recensioniNoteSessione.set(String(recensioneSnap.nota_id), { nota_id: recensioneSnap.nota_id, stelle: recensioneStelle });
+    }
+    renderLista();
     toast('Recensione salvata', 'ok');
   } catch (e) {
     toast(e.message || String(e), 'err');
@@ -1737,6 +1802,7 @@ async function salva() {
     const recSnap = pastoDaRecensire(state.categoria, state.pasto)
       ? {
         pasto: state.pasto,
+        nota_id: item.id,
         citta: state.tappa && state.tappa.citta,
         trasferta_id: state.tappa && state.tappa.trasferta_id,
         tappa: state.tappa
