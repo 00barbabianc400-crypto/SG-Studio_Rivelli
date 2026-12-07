@@ -102,6 +102,7 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
 }
 .ns-consigliato:hover { border-color: var(--blue-lt); background: #eef4ff; }
 .field input[type="text"],
+.field input[type="search"],
 .field textarea {
   width: 100%; border: 1.5px solid var(--border); border-radius: var(--r2);
   padding: 12px; font: inherit; font-size: 16px;
@@ -194,8 +195,22 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
 .osm-item.is-on { border-color: var(--blue); background: #f5f8ff; }
 .osm-item b { display: block; font-size: 14px; }
 .osm-item span { display: block; font-size: 12px; color: var(--text-2); margin-top: 2px; }
-.osm-picked { margin-top: 10px; font-size: 13px; color: var(--text); line-height: 1.4; }
-.osm-picked a { color: var(--blue); }
+.osm-picked { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.osm-line { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; color: var(--text); }
+.osm-line svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 1px; stroke: var(--blue); fill: none; stroke-width: 1.7; }
+.osm-site {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
+  background: #eff6ff; color: #1d4ed8; border: 1px solid #dbeafe;
+  border-radius: 999px; padding: 6px 12px; font-size: 13px; font-weight: 600;
+  text-decoration: none; max-width: 100%;
+}
+.osm-site svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.7; }
+.osm-other {
+  text-align: left; width: 100%; border: 1px solid #fdba74; background: #fff7ed; color: #c2410c;
+  border-radius: 16px; padding: 10px 12px; font: inherit; font-weight: 600; cursor: pointer;
+}
+.osm-manual { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+.osm-manual[hidden] { display: none; }
 .sc-view-img { width: 100%; max-height: min(52vh, 420px); object-fit: contain; border-radius: 10px; background: #f3f4f6; display: block; }
 .sc-view-dl { margin-top: 12px; }
 .sc-view-dl dt { font-size: 10px; font-weight: 600; text-transform: uppercase; color: var(--text-3); margin-top: 10px; }
@@ -324,6 +339,16 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
       </div>
       <div id="recensione-risultati" class="osm-list"></div>
       <div id="recensione-scelto" class="osm-picked" hidden></div>
+      <div id="recensione-manuale" class="osm-manual" hidden>
+        <div class="field-with-ico">
+          <span class="choice-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 20V6a2 2 0 0 1 2-2h8l6 6v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M14 4v6h6"/></svg></span>
+          <div class="field"><label for="recensione-nome">Nome</label><input type="text" id="recensione-nome" maxlength="80" placeholder="Nome del locale" autocomplete="off"></div>
+        </div>
+        <div class="field-with-ico">
+          <span class="choice-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.2"/></svg></span>
+          <div class="field"><label for="recensione-indirizzo">Indirizzo</label><input type="text" id="recensione-indirizzo" maxlength="120" placeholder="Via e città" autocomplete="off"></div>
+        </div>
+      </div>
       <div class="field" style="margin-top:12px">
         <label for="recensione-note">Note</label>
         <textarea id="recensione-note" maxlength="240" placeholder="C'erano dei piatti clamorosi?"></textarea>
@@ -1364,6 +1389,10 @@ function pastoDaRecensire(cat, pasto) {
 let recensioneSnap = null;
 let recensioneStelle = 0;
 let recensionePosto = null;
+let recensioneManuale = false;
+const ICO_NOME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V6a2 2 0 0 1 2-2h8l6 6v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M14 4v6h6"/></svg>';
+const ICO_PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.2"/></svg>';
+const ICO_LINK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1-.1l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/></svg>';
 let catalogoClientiCache = null;
 let recensioneCercaTimer = null;
 
@@ -1456,15 +1485,21 @@ function scegliLocaleOsm(hit) {
     nome: nome,
     lat: Math.round(lat * 1e5) / 1e5,
     lng: Math.round(lng * 1e5) / 1e5,
-    sito: '',
+    sito: (/^https?:\/\//i.test(String(p.website || p.url || '')) ? String(p.website || p.url).trim() : ''),
     osm_id: p.osm_type && p.osm_id ? (p.osm_type + '/' + p.osm_id) : '',
     indirizzo: indirizzo
   };
+  recensioneManuale = false;
+  const manuale = document.getElementById('recensione-manuale');
+  if (manuale) manuale.hidden = true;
   const box = document.getElementById('recensione-scelto');
   if (box) {
     box.hidden = false;
-    box.innerHTML = '<b>' + esc(recensionePosto.nome) + '</b><br>' + esc(recensionePosto.indirizzo)
-      + (recensionePosto.sito ? '<br><a href="' + esc(recensionePosto.sito) + '" target="_blank" rel="noopener">' + esc(recensionePosto.sito) + '</a>' : '');
+    box.innerHTML = '<div class="osm-line">' + ICO_NOME + '<span>' + esc(recensionePosto.nome) + '</span></div>'
+      + '<div class="osm-line">' + ICO_PIN + '<span>' + esc(recensionePosto.indirizzo || 'Posizione sulla mappa') + '</span></div>'
+      + (recensionePosto.sito
+        ? '<a class="osm-site" href="' + esc(recensionePosto.sito) + '" target="_blank" rel="noopener">' + ICO_LINK + esc(recensionePosto.sito) + '</a>'
+        : '');
   }
   document.querySelectorAll('#recensione-risultati .osm-item').forEach(el => {
     el.classList.toggle('is-on', el.getAttribute('data-osm') === recensionePosto.osm_id);
@@ -1489,6 +1524,7 @@ async function cercaLocaleOsm() {
     hits = (data && data.features) || [];
   } catch (_) {
     list.innerHTML = '<p class="osm-empty">Ricerca non disponibile. Riprova tra un attimo.</p>';
+    aggiungiVoceAltroLocale(list);
     return;
   }
   const locali = hits.filter(hit => {
@@ -1498,6 +1534,7 @@ async function cercaLocaleOsm() {
   const show = locali.length ? locali : hits;
   if (!show.length) {
     list.innerHTML = '<p class="osm-empty">Nessun locale trovato</p>';
+    aggiungiVoceAltroLocale(list);
     return;
   }
   list.innerHTML = show.map(hit => {
@@ -1510,6 +1547,34 @@ async function cercaLocaleOsm() {
   list.querySelectorAll('.osm-item[data-osm]').forEach((btn, i) => {
     btn.addEventListener('click', () => scegliLocaleOsm(show[i]));
   });
+  aggiungiVoceAltroLocale(list);
+}
+
+function aggiungiVoceAltroLocale(list) {
+  list.insertAdjacentHTML('beforeend', '<button type="button" class="osm-other" id="recensione-altro">Non si tratta di questo</button>');
+  document.getElementById('recensione-altro').addEventListener('click', mostraLocaleManuale);
+}
+
+function mostraLocaleManuale() {
+  recensionePosto = null;
+  recensioneManuale = true;
+  const scelto = document.getElementById('recensione-scelto');
+  const manuale = document.getElementById('recensione-manuale');
+  if (scelto) { scelto.hidden = true; scelto.innerHTML = ''; }
+  if (manuale) manuale.hidden = false;
+  document.querySelectorAll('#recensione-risultati .osm-item').forEach(el => el.classList.remove('is-on'));
+}
+
+async function geocodificaManuale(nome, indirizzo) {
+  const citta = recensioneSnap && recensioneSnap.citta ? String(recensioneSnap.citta) : '';
+  const q = [nome, indirizzo, citta].filter(Boolean).join(' ');
+  const resp = await fetch('https://photon.komoot.io/api/?limit=1&q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } });
+  if (!resp.ok) return null;
+  const data = await resp.json();
+  const hit = data && data.features && data.features[0];
+  const coords = hit && hit.geometry && hit.geometry.coordinates;
+  if (!coords) return null;
+  return { lat: Math.round(Number(coords[1]) * 1e5) / 1e5, lng: Math.round(Number(coords[0]) * 1e5) / 1e5 };
 }
 
 function apriRicercaLocale() {
@@ -1522,6 +1587,13 @@ function apriRicercaLocale() {
   if (note) note.value = '';
   if (scelto) { scelto.hidden = true; scelto.innerHTML = ''; }
   if (list) list.innerHTML = '';
+  const manuale = document.getElementById('recensione-manuale');
+  if (manuale) manuale.hidden = true;
+  const nomeM = document.getElementById('recensione-nome');
+  const indM = document.getElementById('recensione-indirizzo');
+  if (nomeM) nomeM.value = '';
+  if (indM) indM.value = '';
+  recensioneManuale = false;
   closeBackdrop('recensione-backdrop');
   openBackdrop('recensione-posto-backdrop');
 }
@@ -1535,7 +1607,17 @@ function apriRecensionePasto(snap) {
 }
 
 async function salvaRecensionePasto() {
-  if (!recensioneSnap || !recensionePosto) return toast('Scegli il locale dalla ricerca', 'err');
+  if (!recensioneSnap) return;
+  if (recensioneManuale) {
+    const nomeM = String((document.getElementById('recensione-nome') || {}).value || '').trim();
+    const indM = String((document.getElementById('recensione-indirizzo') || {}).value || '').trim();
+    if (nomeM.length < 2 || indM.length < 3) return toast('Scrivi nome e indirizzo', 'err');
+    let punto = null;
+    try { punto = await geocodificaManuale(nomeM, indM); } catch (_) { punto = null; }
+    if (!punto) return toast('Non trovo questo indirizzo sulla mappa', 'err');
+    recensionePosto = { nome: nomeM, indirizzo: indM, lat: punto.lat, lng: punto.lng, sito: '', osm_id: '' };
+  }
+  if (!recensionePosto) return toast('Scegli il locale dalla ricerca', 'err');
   if (!recensionePosto.nome || recensionePosto.lat == null) return toast('Servono nome e posizione del locale', 'err');
   const ids = await idsClientiRecensione(recensioneSnap.tappa);
   if (!ids.length) return toast('Cliente della tappa non trovato in anagrafica', 'err');
