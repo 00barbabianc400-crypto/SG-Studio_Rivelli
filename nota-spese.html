@@ -180,7 +180,8 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
 #recensione-backdrop .modal-sc,
 #recensione-posto-backdrop .modal-sc { width: min(560px, 100%); }
 #recensione-backdrop .modal-body { text-align: center; }
-#recensione-backdrop .modal-foot { justify-content: center; }
+#recensione-backdrop .modal-foot,
+#recensione-posto-backdrop .modal-foot { justify-content: center; }
 .star-row { display: flex; gap: 6px; justify-content: center; margin: 8px 0 4px; }
 .star-btn {
   appearance: none; border: none; background: transparent; padding: 2px; cursor: pointer; color: #d1d5db;
@@ -1652,8 +1653,31 @@ function apriRicercaLocale() {
   if (nomeM) nomeM.value = '';
   if (indM) indM.value = '';
   recensioneManuale = false;
+  const rec = recensioneSnap && recensioneSnap.recensione;
   closeBackdrop('recensione-backdrop');
   openBackdrop('recensione-posto-backdrop');
+  if (rec && (rec.nome || rec.indirizzo)) {
+    const note = document.getElementById('recensione-note');
+    if (note) note.value = rec.note || '';
+    if (nomeM) nomeM.value = rec.nome || '';
+    if (indM) indM.value = rec.indirizzo || '';
+    recensioneManuale = true;
+    if (manuale) manuale.hidden = false;
+    recensionePosto = {
+      nome: rec.nome || '',
+      indirizzo: rec.indirizzo || '',
+      lat: rec.lat,
+      lng: rec.lng,
+      sito: rec.sito || '',
+      osm_id: rec.osm_id || ''
+    };
+    if (scelto && rec.nome) {
+      scelto.hidden = false;
+      scelto.innerHTML = '<div class="osm-line">' + ICO_NOME + '<span>' + esc(rec.nome) + '</span></div>'
+        + (rec.indirizzo ? '<div class="osm-line">' + ICO_PIN + '<span>' + esc(rec.indirizzo) + '</span></div>' : '')
+        + (rec.sito ? '<a class="osm-site" href="' + esc(rec.sito) + '" target="_blank" rel="noopener">' + ICO_LINK + esc(rec.sito) + '</a>' : '');
+    }
+  }
 }
 
 function apriRecensionePasto(snap) {
@@ -1672,10 +1696,16 @@ async function salvaRecensionePasto() {
     const nomeM = String((document.getElementById('recensione-nome') || {}).value || '').trim();
     const indM = String((document.getElementById('recensione-indirizzo') || {}).value || '').trim();
     if (nomeM.length < 2 || indM.length < 3) return toast('Scrivi nome e indirizzo', 'err');
-    let punto = null;
-    try { punto = await geocodificaManuale(nomeM, indM); } catch (_) { punto = null; }
-    if (!punto) return toast('Non trovo questo indirizzo sulla mappa', 'err');
-    recensionePosto = { nome: nomeM, indirizzo: indM, lat: punto.lat, lng: punto.lng, sito: '', osm_id: '' };
+    const gia = recensionePosto
+      && recensionePosto.nome === nomeM
+      && recensionePosto.indirizzo === indM
+      && recensionePosto.lat != null;
+    if (!gia) {
+      let punto = null;
+      try { punto = await geocodificaManuale(nomeM, indM); } catch (_) { punto = null; }
+      if (!punto) return toast('Non trovo questo indirizzo sulla mappa', 'err');
+      recensionePosto = { nome: nomeM, indirizzo: indM, lat: punto.lat, lng: punto.lng, sito: '', osm_id: '' };
+    }
   }
   if (!recensionePosto) return toast('Scegli il locale dalla ricerca', 'err');
   if (!recensionePosto.nome || recensionePosto.lat == null) return toast('Servono nome e posizione del locale', 'err');
@@ -1696,6 +1726,7 @@ async function salvaRecensionePasto() {
           note: String((document.getElementById('recensione-note') || {}).value || '').trim(),
           pasto: recensioneSnap.pasto,
           citta: recensioneSnap.citta || '',
+          indirizzo: recensionePosto.indirizzo || '',
           lat: recensionePosto.lat,
           lng: recensionePosto.lng,
           sito: recensionePosto.sito || '',
@@ -1712,7 +1743,17 @@ async function salvaRecensionePasto() {
     }
     closeBackdrop('recensione-posto-backdrop');
     if (recensioneSnap && recensioneSnap.nota_id) {
-      recensioniNoteSessione.set(String(recensioneSnap.nota_id), { nota_id: recensioneSnap.nota_id, stelle: recensioneStelle });
+      recensioniNoteSessione.set(String(recensioneSnap.nota_id), {
+        nota_id: recensioneSnap.nota_id,
+        stelle: recensioneStelle,
+        nome: recensionePosto.nome,
+        indirizzo: recensionePosto.indirizzo || '',
+        lat: recensionePosto.lat,
+        lng: recensionePosto.lng,
+        sito: recensionePosto.sito || '',
+        osm_id: recensionePosto.osm_id || '',
+        note: String((document.getElementById('recensione-note') || {}).value || '').trim()
+      });
     }
     renderLista();
     toast('Recensione salvata', 'ok');
