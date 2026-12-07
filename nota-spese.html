@@ -1525,6 +1525,7 @@ let recensioneSnap = null;
 let recensioneStelle = 0;
 let recensionePosto = null;
 let recensioneManuale = false;
+let recensioneGps = null;
 const ICO_NOME = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V6a2 2 0 0 1 2-2h8l6 6v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="M14 4v6h6"/></svg>';
 const ICO_PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.2"/></svg>';
 const ICO_LINK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.1.1l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1"/><path d="M14 11a5 5 0 0 0-7.1-.1l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1"/></svg>';
@@ -1625,6 +1626,7 @@ function scegliLocaleOsm(hit) {
     indirizzo: indirizzo
   };
   recensioneManuale = false;
+  recensioneGps = null;
   const manuale = document.getElementById('recensione-manuale');
   if (manuale) manuale.hidden = true;
   const box = document.getElementById('recensione-scelto');
@@ -1692,6 +1694,7 @@ function aggiungiVoceAltroLocale(list) {
 
 function mostraLocaleManuale() {
   recensionePosto = null;
+  recensioneGps = null;
   recensioneManuale = true;
   const scelto = document.getElementById('recensione-scelto');
   const manuale = document.getElementById('recensione-manuale');
@@ -1709,10 +1712,14 @@ function chiediPosizioneManuale() {
     return;
   }
   navigator.geolocation.getCurrentPosition(async pos => {
+    const lat = Number(pos.coords.latitude);
+    const lng = Number(pos.coords.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    recensioneGps = { lat: Math.round(lat * 1e5) / 1e5, lng: Math.round(lng * 1e5) / 1e5 };
     const campo = document.getElementById('recensione-indirizzo');
     if (!campo || String(campo.value || '').trim()) return;
     let addr = '';
-    try { addr = await indirizzoDaPosizione(pos.coords.latitude, pos.coords.longitude); } catch (_) { addr = ''; }
+    try { addr = await indirizzoDaPosizione(lat, lng); } catch (_) { addr = ''; }
     if (String(campo.value || '').trim()) return;
     if (addr) campo.value = addr;
     else toast('Posizione rilevata: completa l\'indirizzo');
@@ -1746,6 +1753,7 @@ async function geocodificaManuale(nome, indirizzo) {
 
 function apriRicercaLocale() {
   recensionePosto = null;
+  recensioneGps = null;
   const cerca = document.getElementById('recensione-cerca');
   const note = document.getElementById('recensione-note');
   const scelto = document.getElementById('recensione-scelto');
@@ -1803,7 +1811,17 @@ async function salvaRecensionePasto() {
   if (recensioneManuale) {
     const nomeM = String((document.getElementById('recensione-nome') || {}).value || '').trim();
     const indM = String((document.getElementById('recensione-indirizzo') || {}).value || '').trim();
-    if (nomeM.length < 2 || indM.length < 3) return toast('Scrivi nome e indirizzo', 'err');
+    if (nomeM.length < 2) return toast('Scrivi il nome del locale', 'err');
+    if (recensioneGps && recensioneGps.lat != null && recensioneGps.lng != null) {
+      recensionePosto = {
+        nome: nomeM,
+        indirizzo: indM,
+        lat: recensioneGps.lat,
+        lng: recensioneGps.lng,
+        sito: '',
+        osm_id: ''
+      };
+    } else if (indM.length < 3) return toast('Scrivi nome e indirizzo', 'err');
     const gia = recensionePosto
       && recensionePosto.nome === nomeM
       && recensionePosto.indirizzo === indM
