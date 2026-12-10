@@ -144,7 +144,16 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
   padding: 0 18px 8px; flex: 0 1 auto; min-height: 0;
 }
 #compose-consigli[hidden] { display: none; }
-#compose-backdrop .modal-body { flex: 0 0 auto; overflow: visible; }
+#compose-backdrop .modal-sc {
+  max-height: min(90vh, 720px);
+  max-height: min(90dvh, 720px);
+}
+#compose-backdrop .modal-head { flex-shrink: 0; }
+#compose-backdrop .modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
 #compose-backdrop .modal-foot { flex-shrink: 0; }
 .consiglio {
   border: 1px solid #eceef2; background: #fff; border-radius: 16px;
