@@ -706,7 +706,59 @@ body {
 .arc-filters .field input,
 .arc-filters .field select { padding: 8px 8px; font-size: 13px; }
 .arc-filters .soft-btn { height: 38px; flex: 0 0 auto; padding: 0 12px; white-space: nowrap; }
-.arc-list { display: flex; flex-direction: column; gap: 12px; }
+.arc-list { display: flex; flex-direction: column; gap: 10px; }
+.arc-acc {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+}
+.arc-chip {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 14px;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.arc-chip:hover { background: var(--hover); }
+.arc-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.arc-acc.is-open .arc-chip { background: var(--accent-soft); }
+.arc-chip-copy { flex: 1; min-width: 0; }
+.arc-chip-copy strong {
+  display: block; font-size: 14px; font-weight: 700; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.arc-chip-copy span {
+  display: block; margin-top: 2px;
+  font-size: 12px; font-weight: 500; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.arc-chip .arc-card-tot { margin-left: 0; }
+.arc-chev {
+  width: 28px; height: 28px; border-radius: var(--radius-pill);
+  border: 1px solid var(--border); background: #fff; color: var(--muted);
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.arc-chev svg {
+  width: 16px; height: 16px; stroke: currentColor; fill: none;
+  stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+  transition: transform .15s ease;
+}
+.arc-acc.is-open .arc-chev svg { transform: rotate(180deg); }
+.arc-acc-body { padding: 4px 12px 12px; }
+.arc-acc-body[hidden] { display: none; }
+.arc-acc-body > .sc-box:first-child,
+.arc-acc-body > .arc-tappa:first-child {
+  margin-top: 8px; padding-top: 0; border-top: none;
+}
 .arc-card {
   background: var(--hover); border: 1px solid var(--border); border-radius: var(--radius-sm);
   padding: 12px 14px;
@@ -2863,16 +2915,70 @@ function arcAvatarsHtml(people) {
   ).join('') + extra + '</div>';
 }
 
-function arcCardHead(opts) {
+function arcJoinBits(bits) {
+  return bits.filter(Boolean).join(' · ');
+}
+
+function cmpDateDesc(a, b) {
+  if (a === b) return 0;
+  if (!a) return 1;
+  if (!b) return -1;
+  return a < b ? 1 : -1;
+}
+
+function cmpDateAsc(a, b) {
+  if (a === b) return 0;
+  if (!a) return 1;
+  if (!b) return -1;
+  return a < b ? -1 : 1;
+}
+
+function cmpIdDesc(a, b) {
+  return String(b || '').localeCompare(String(a || ''), 'it', { numeric: true });
+}
+
+function arcChevron() {
+  return '<span class="arc-chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></span>';
+}
+
+function arcAccordion(opts, body) {
   const o = opts || {};
-  return '<header class="arc-card-head">'
+  return '<article class="arc-acc">'
+    + '<button type="button" class="arc-chip" aria-expanded="false">'
     + (o.date ? '<span class="arc-date-chip">' + esc(o.date) + '</span>' : '')
-    + '<div class="arc-card-titles"><h3>' + (o.title || '') + '</h3>'
-    + (o.sub ? '<p class="arc-card-sub">' + o.sub + '</p>' : '')
-    + '</div>'
+    + '<span class="arc-chip-copy"><strong>' + (o.title || '') + '</strong>'
+    + (o.sub ? '<span>' + o.sub + '</span>' : '')
+    + '</span>'
     + (o.avatars || '')
     + (o.tot ? '<span class="arc-card-tot">' + esc(o.tot) + '</span>' : '')
-    + '</header>';
+    + arcChevron()
+    + '</button>'
+    + '<div class="arc-acc-body" hidden>' + (body || '') + '</div>'
+    + '</article>';
+}
+
+function wireArcAccordion(host) {
+  if (!host) return;
+  host.onclick = function (ev) {
+    const btn = ev.target.closest('.arc-chip');
+    if (!btn || !host.contains(btn)) return;
+    const art = btn.closest('.arc-acc');
+    if (!art) return;
+    const willOpen = !art.classList.contains('is-open');
+    host.querySelectorAll('.arc-acc.is-open').forEach(el => {
+      el.classList.remove('is-open');
+      const b = el.querySelector('.arc-chip');
+      const body = el.querySelector('.arc-acc-body');
+      if (b) b.setAttribute('aria-expanded', 'false');
+      if (body) body.hidden = true;
+    });
+    if (willOpen) {
+      art.classList.add('is-open');
+      btn.setAttribute('aria-expanded', 'true');
+      const body = art.querySelector('.arc-acc-body');
+      if (body) body.hidden = false;
+    }
+  };
 }
 
 function addPersoneUniche(people, name) {
@@ -2944,7 +3050,8 @@ function renderArcMetriche(view) {
 }
 
 function cardRoma(n) {
-  const items = Array.isArray(n.note) && n.note.length ? n.note : [n];
+  const items = (Array.isArray(n.note) && n.note.length ? n.note : [n]).slice().sort((a, b) =>
+    cmpDateAsc(String(a.created_at || a.data || ''), String(b.created_at || b.data || '')));
   const people = [];
   items.forEach(it => {
     addPersoneUniche(people, it.dipendente || n.dipendente);
@@ -2969,37 +3076,43 @@ function cardRoma(n) {
   }).join('');
   let tot = 0;
   items.forEach(it => { if (!isKmNota(it)) tot += Number(it.importo) || 0; });
-  return '<article class="arc-card">'
-    + arcCardHead({
-      date: fmtDay(n.data || (items[0] && items[0].data)),
-      title: 'Roma e dintorni',
-      sub: esc(String(n.id || '')) + ' · ' + items.length + ' giustificativ' + (items.length === 1 ? 'o' : 'i'),
-      avatars: arcAvatarsHtml(people),
-      tot: tot ? fmtEuroNota(tot) : ''
-    })
-    + '<div class="sc-box">' + body + '</div></article>';
+  const nGiust = items.length;
+  return arcAccordion({
+    date: fmtDay(n.data || (items[0] && items[0].data)),
+    title: esc(people.join(' · ') || 'Nota ordinaria'),
+    sub: esc(nGiust + ' giustificativ' + (nGiust === 1 ? 'o' : 'i')),
+    avatars: arcAvatarsHtml(people),
+    tot: tot ? fmtEuroNota(tot) : ''
+  }, '<div class="sc-box">' + body + '</div>');
 }
 
 function cardMacchina(p) {
-  const quando = fmtDay(p.data_da) + (dayOnly(p.data_a) && dayOnly(p.data_a) !== dayOnly(p.data_da) ? ' → ' + fmtDay(p.data_a) : '');
-  const files = (p.scontrini || []).map((sc, i) => {
+  const scontrini = (p.scontrini || []).slice().sort((a, b) =>
+    cmpDateAsc(String(a.created_at || ''), String(b.created_at || '')));
+  const files = scontrini.map((sc, i) => {
     const sub = sc.indirizzo || fmtDay(sc.created_at);
     const inner = '<span class="sc-ico-wrap">' + SRScontrini.ICO_RECEIPT + '</span>'
       + '<span class="ns-item-meta">Scontrino ' + (i + 1) + '<span>' + esc(sub) + '</span></span>';
     return arcWrap(arcHref(sc), inner);
   }).join('');
   const box = files
-    ? '<div class="sc-box"><div class="tappe-title">Scontrini benzina · ' + (p.scontrini || []).length + '</div><div class="sc-list">' + files + '</div></div>'
+    ? '<div class="sc-box"><div class="tappe-title">Scontrini benzina · ' + scontrini.length + '</div><div class="sc-list">' + files + '</div></div>'
     : '<p class="ns-empty">Nessuno scontrino in scheda.</p>';
-  return '<article class="arc-card">'
-    + arcCardHead({
-      date: fmtDay(p.data_da),
-      title: esc(p.operatore || '—'),
-      sub: 'Prenotazione ' + esc(String(p.id || '')) + (quando ? ' · ' + esc(quando) : ''),
-      avatars: arcAvatarsHtml(personeDi(p.operatore))
-    })
-    + '<p class="arc-meta">' + esc(p.tipo_utilizzo || '') + (p.note ? ' · ' + esc(p.note) : '') + '</p>'
-    + box + '</article>';
+  const range = dayOnly(p.data_a) && dayOnly(p.data_a) !== dayOnly(p.data_da)
+    ? fmtDay(p.data_da) + ' → ' + fmtDay(p.data_a) : '';
+  const nSc = scontrini.length;
+  return arcAccordion({
+    date: fmtDay(p.data_da),
+    title: esc(p.operatore || '—'),
+    sub: esc(arcJoinBits([
+      'Prenotazione ' + String(p.id || ''),
+      range,
+      p.tipo_utilizzo,
+      p.note,
+      nSc ? (nSc + ' scontrin' + (nSc === 1 ? 'o' : 'i')) : 'Nessuno scontrino'
+    ])),
+    avatars: arcAvatarsHtml(personeDi(p.operatore))
+  }, box);
 }
 
 function righeTappa(t) {
@@ -3012,22 +3125,41 @@ function righeTappa(t) {
 }
 
 function cardTrasferta(tr) {
-  const tappe = (tr.tappe || []).map(t => {
+  const tappe = tr.tappe || [];
+  const citta = [];
+  const clienti = [];
+  let nFile = 0;
+  tappe.forEach(t => {
+    const c = String(t.citta || '').trim();
+    if (c && citta.indexOf(c) < 0) citta.push(c);
+    const cl = String(t.cliente_tappa || '').trim();
+    if (cl && clienti.indexOf(cl) < 0) clienti.push(cl);
+    nFile += (t.note || []).length;
+    (t.servizi || []).forEach(sv => { nFile += (sv.allegati || []).length; });
+  });
+  const body = tappe.map(t => {
     const head = 'Tappa ' + esc(String(t.tappa_numero || '')) + ' · ' + esc(t.citta || '—');
     const sub = esc(t.cliente_tappa || '—') + ' · ' + fmtDay(t.data_arrivo) + ' → ' + fmtDay(t.data_partenza);
     return '<div class="arc-tappa"><h4>' + head + '<span>' + sub + '</span></h4>' + (righeTappa(t) || '<p class="arc-empty">Nessun file in questa tappa.</p>') + '</div>';
-  }).join('');
-  const first = (tr.tappe || [])[0];
-  const last = (tr.tappe || [])[(tr.tappe || []).length - 1];
-  const quando = first ? fmtDay(first.data_arrivo) + (last && last.data_partenza ? ' → ' + fmtDay(last.data_partenza) : '') : '';
-  return '<article class="arc-card">'
-    + arcCardHead({
-      date: first ? fmtDay(first.data_arrivo) : '',
-      title: esc(tr.nome_persona || '—'),
-      sub: esc(tr.trasferta_id || '') + (quando ? ' · ' + esc(quando) : ''),
-      avatars: arcAvatarsHtml(personeDi(tr.nome_persona))
-    })
-    + tappe + '</article>';
+  }).join('') || '<p class="arc-empty">Nessun file in questa trasferta.</p>';
+  const first = tappe[0];
+  const last = tappe[tappe.length - 1];
+  const range = first && last && dayOnly(last.data_partenza) && dayOnly(last.data_partenza) !== dayOnly(first.data_arrivo)
+    ? fmtDay(first.data_arrivo) + ' → ' + fmtDay(last.data_partenza) : '';
+  const nT = tappe.length;
+  return arcAccordion({
+    date: first ? fmtDay(first.data_arrivo) : '',
+    title: esc(tr.nome_persona || '—'),
+    sub: esc(arcJoinBits([
+      citta.join(', '),
+      clienti.join(', '),
+      range,
+      nT + (nT === 1 ? ' tappa' : ' tappe'),
+      nFile ? (nFile + (nFile === 1 ? ' documento' : ' documenti')) : 'Nessun documento',
+      tr.trasferta_id
+    ])),
+    avatars: arcAvatarsHtml(personeDi(tr.nome_persona))
+  }, body);
 }
 
 function popolaPersoneArchivio() {
@@ -3077,7 +3209,11 @@ function viewArchivioFiltrata() {
       if (!f.q) return true;
       return normName([t.citta, t.cliente_tappa].join(' ')).indexOf(f.q) >= 0;
     });
-    if (tappe.length) trasferte.push(Object.assign({}, tr, { tappe: tappe }));
+    if (!tappe.length) return;
+    tappe.sort((a, b) =>
+      cmpDateAsc(dayOnly(a.data_arrivo), dayOnly(b.data_arrivo))
+      || ((Number(a.tappa_numero) || 0) - (Number(b.tappa_numero) || 0)));
+    trasferte.push(Object.assign({}, tr, { tappe: tappe }));
   });
   const roma_e_dintorni = (rawArchivio.roma_e_dintorni || []).filter(n => {
     const items = Array.isArray(n.note) && n.note.length ? n.note : [n];
@@ -3088,6 +3224,29 @@ function viewArchivioFiltrata() {
     const blob = normName(items.map(it => [it.dipendente, it.dettaglio, it.categoria, it.tipo_doc, it.tipo].join(' ')).concat([n.id]).join(' '));
     return blob.indexOf(f.q) >= 0;
   });
+  function dataRoma(n) {
+    const items = Array.isArray(n.note) && n.note.length ? n.note : [n];
+    return dayYmdRome(n.data || (items[0] && items[0].data)) || dayOnly(n.data);
+  }
+  function dataInizioTrasferta(tr) {
+    const dates = (tr.tappe || []).map(t => dayOnly(t.data_arrivo)).filter(Boolean).sort();
+    return dates[0] || '';
+  }
+  function dataFineTrasferta(tr) {
+    const dates = (tr.tappe || []).flatMap(t => [dayOnly(t.data_partenza), dayOnly(t.data_arrivo)]).filter(Boolean).sort();
+    return dates.length ? dates[dates.length - 1] : '';
+  }
+  macchina.sort((a, b) =>
+    cmpDateDesc(dayOnly(a.data_da) || dayOnly(a.data_a), dayOnly(b.data_da) || dayOnly(b.data_a))
+    || cmpDateDesc(dayOnly(a.data_a), dayOnly(b.data_a))
+    || cmpIdDesc(a.id, b.id));
+  trasferte.sort((a, b) =>
+    cmpDateDesc(dataInizioTrasferta(a), dataInizioTrasferta(b))
+    || cmpDateDesc(dataFineTrasferta(a), dataFineTrasferta(b))
+    || cmpIdDesc(a.trasferta_id, b.trasferta_id));
+  roma_e_dintorni.sort((a, b) =>
+    cmpDateDesc(dataRoma(a), dataRoma(b))
+    || cmpIdDesc(a.id, b.id));
   return { macchina: macchina, trasferte: trasferte, roma_e_dintorni: roma_e_dintorni };
 }
 
@@ -3099,13 +3258,12 @@ function renderArchivio() {
   const empty = '<p class="arc-empty">Nessuna scheda per questi filtri.</p>';
   if (arcKind === 'macchina') {
     host.innerHTML = view.macchina.length ? view.macchina.map(cardMacchina).join('') : empty;
-    return;
-  }
-  if (arcKind === 'roma') {
+  } else if (arcKind === 'roma') {
     host.innerHTML = view.roma_e_dintorni.length ? view.roma_e_dintorni.map(cardRoma).join('') : empty;
-    return;
+  } else {
+    host.innerHTML = view.trasferte.length ? view.trasferte.map(cardTrasferta).join('') : empty;
   }
-  host.innerHTML = view.trasferte.length ? view.trasferte.map(cardTrasferta).join('') : empty;
+  wireArcAccordion(host);
 }
 
 async function caricaArchivio() {
