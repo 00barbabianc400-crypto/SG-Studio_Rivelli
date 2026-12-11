@@ -2256,12 +2256,21 @@ function syncScViewVerbale(showKm) {
 
 function emettiVerbale(voci) {
   if (!detailVerbale || typeof SRNotaSpese === 'undefined') return;
+  const trasferta = detailVerbale.fonte === 'trasferta';
+  let elenco = voci || detailVerbale.voci || [];
+  if (trasferta && SRNotaSpese.vociVerbaleSenzaCartaAziendale) {
+    elenco = SRNotaSpese.vociVerbaleSenzaCartaAziendale(elenco, { contesto: 'trasferta' });
+  }
+  if (trasferta && !elenco.length) {
+    showToast('Nessuna voce da stampare', 'error');
+    return;
+  }
   const model = SRNotaSpese.buildVerbaleModel({
     nominativo: detailVerbale.nominativo,
     meseYmd: detailVerbale.meseYmd,
     dataPresenteYmd: SRNotaSpese.todayYmdRome(),
-    contesto: detailVerbale.fonte === 'trasferta' ? 'trasferta' : 'ordinaria',
-    voci: voci || detailVerbale.voci,
+    contesto: trasferta ? 'trasferta' : 'ordinaria',
+    voci: elenco,
     logoUrl: SRNotaSpese.studioLogoUrl()
   });
   apriVerbaleViewer(SRNotaSpese.verbalePrintHtml(model));
@@ -2390,7 +2399,11 @@ async function stampaScontriniDettaglio() {
   const printBtn = document.getElementById('verbale-scope-print-scontrini');
   if (printBtn && printBtn.disabled) return;
   const contestoFoto = verbalePrintCtx.scope === 'trasferta' ? 'trasferta' : 'ordinaria';
-  const items = SRNotaSpese.vociConFoto(verbalePrintCtx.voci || [], { contesto: contestoFoto });
+  let poolFoto = verbalePrintCtx.voci || [];
+  if (contestoFoto === 'trasferta' && SRNotaSpese.vociVerbaleSenzaCartaAziendale) {
+    poolFoto = SRNotaSpese.vociVerbaleSenzaCartaAziendale(poolFoto, { contesto: 'trasferta' });
+  }
+  const items = SRNotaSpese.vociConFoto(poolFoto, { contesto: contestoFoto });
   if (!items.length) {
     showToast(verbalePrintCtx.scope === 'trasferta'
       ? 'Nessuna foto da stampare in questa trasferta'
