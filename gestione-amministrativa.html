@@ -1044,7 +1044,7 @@ body {
 <script src="js/auth.js"></script>
 <script src="js/upload-file-guard.js?v=82"></script>
 <script src="js/scontrini.js?v=43"></script>
-  <script src="js/nota-spese.js?v=118"></script>
+  <script src="js/nota-spese.js?v=119"></script>
   <script src="assets/vendor/exceljs.min.js"></script>
   <script src="js/nota-spese-export.js?v=100"></script>
   <script src="js/servizi-tappa.js?v=58"></script>
@@ -2170,6 +2170,16 @@ function setDetailVerbale(ctx) {
   if (ctx && ctx.fonte === 'ordinaria' && typeof SRNotaSpese !== 'undefined' && SRNotaSpese.filterVociVerbale) {
     const voci = SRNotaSpese.filterVociVerbale(ctx.voci || [], { contesto: 'ordinaria' });
     next = voci.length ? Object.assign({}, ctx, { voci: voci }) : null;
+  } else if (ctx && ctx.fonte === 'trasferta' && typeof SRNotaSpese !== 'undefined' && SRNotaSpese.vociVerbaleSenzaCartaAziendale) {
+    const voci = SRNotaSpese.vociVerbaleSenzaCartaAziendale(ctx.voci || [], { contesto: 'trasferta' });
+    const names = [];
+    voci.forEach(it => {
+      const n = String(it && it.dipendente || '').trim();
+      if (n && names.indexOf(n) < 0) names.push(n);
+    });
+    next = voci.length
+      ? Object.assign({}, ctx, { voci: voci, nominativo: names.join(' · ') || ctx.nominativo || '' })
+      : null;
   }
   detailVerbale = next && next.voci && next.voci.length ? next : null;
   const btn = document.getElementById('detail-print-verbale');
@@ -2250,7 +2260,7 @@ function emettiVerbale(voci) {
     nominativo: detailVerbale.nominativo,
     meseYmd: detailVerbale.meseYmd,
     dataPresenteYmd: SRNotaSpese.todayYmdRome(),
-    contesto: 'ordinaria',
+    contesto: detailVerbale.fonte === 'trasferta' ? 'trasferta' : 'ordinaria',
     voci: voci || detailVerbale.voci,
     logoUrl: SRNotaSpese.studioLogoUrl()
   });
@@ -2278,9 +2288,11 @@ function apriVerbalePrintModal(ctx) {
     showToast('Nessuna voce da stampare', 'error');
     return;
   }
-  const label = verbalePrintCtx.scope === 'month'
-    ? (verbalePrintCtx.meseLabel || 'tutto il mese')
-    : (verbalePrintCtx.dayLabel || 'questa giornata');
+  const label = verbalePrintCtx.scope === 'trasferta'
+    ? (verbalePrintCtx.tripLabel || 'questa trasferta')
+    : (verbalePrintCtx.scope === 'month'
+      ? (verbalePrintCtx.meseLabel || 'tutto il mese')
+      : (verbalePrintCtx.dayLabel || 'questa giornata'));
   const ambitoEl = document.getElementById('verbale-print-ambito');
   if (ambitoEl) {
     ambitoEl.textContent = 'Ambito: ' + label
@@ -2289,7 +2301,9 @@ function apriVerbalePrintModal(ctx) {
   const scCopy = document.getElementById('verbale-print-scontrini-copy');
   if (scCopy) {
     const soloKm = !!verbalePrintCtx.soloKm;
-    scCopy.textContent = soloKm
+    scCopy.textContent = verbalePrintCtx.scope === 'trasferta'
+      ? 'Solo le foto dei giustificativi di questa trasferta pagati senza carta aziendale, una per pagina.'
+      : soloKm
       ? (verbalePrintCtx.scope === 'month'
         ? 'Solo le foto allegate ai rimborsi chilometrici del mese, una per pagina.'
         : 'Solo le foto allegate ai rimborsi chilometrici di questa giornata, una per pagina.')
@@ -2303,6 +2317,15 @@ function apriVerbalePrintModal(ctx) {
 
 function stampaVerbaleDettaglio() {
   if (!detailVerbale || typeof SRNotaSpese === 'undefined') return;
+  if (detailVerbale.fonte === 'trasferta') {
+    apriVerbalePrintModal({
+      scope: 'trasferta',
+      nominativo: detailVerbale.nominativo || '',
+      tripLabel: detailVerbale.tripLabel || 'questa trasferta',
+      voci: detailVerbale.voci || []
+    });
+    return;
+  }
   if (detailVerbale.fonte !== 'ordinaria' || !SRNotaSpese.noteOrdinarieAmbitoVerbale) {
     emettiVerbale(detailVerbale.voci);
     return;
@@ -2366,11 +2389,14 @@ async function stampaScontriniDettaglio() {
   }
   const printBtn = document.getElementById('verbale-scope-print-scontrini');
   if (printBtn && printBtn.disabled) return;
-  const items = SRNotaSpese.vociConFoto(verbalePrintCtx.voci || [], { contesto: 'ordinaria' });
+  const contestoFoto = verbalePrintCtx.scope === 'trasferta' ? 'trasferta' : 'ordinaria';
+  const items = SRNotaSpese.vociConFoto(verbalePrintCtx.voci || [], { contesto: contestoFoto });
   if (!items.length) {
-    showToast(verbalePrintCtx.scope === 'month'
-      ? 'Nessuna foto da stampare in questo mese'
-      : 'Nessuna foto da stampare in questa giornata', 'error');
+    showToast(verbalePrintCtx.scope === 'trasferta'
+      ? 'Nessuna foto da stampare in questa trasferta'
+      : (verbalePrintCtx.scope === 'month'
+        ? 'Nessuna foto da stampare in questo mese'
+        : 'Nessuna foto da stampare in questa giornata'), 'error');
     return;
   }
   if (printBtn) printBtn.disabled = true;
@@ -2555,7 +2581,17 @@ function renderDettaglioTappaBody() {
       }, 800);
     });
   });
-  setDetailVerbale(null);
+  const tappeVerbale = ctx.siblings.length ? ctx.siblings : [t];
+  const vociTrasferta = (typeof SRNotaSpese !== 'undefined' && SRNotaSpese.vociVerbaleTrasferta)
+    ? SRNotaSpese.vociVerbaleTrasferta(tappeVerbale)
+    : [];
+  setDetailVerbale(vociTrasferta.length ? {
+    fonte: 'trasferta',
+    nominativo: String(t.nome_persona || '').trim(),
+    meseYmd: t.data_arrivo || (SRNotaSpese.todayYmdRome ? SRNotaSpese.todayYmdRome() : ''),
+    tripLabel: t.trasferta_id ? ('trasferta ' + t.trasferta_id) : 'questa trasferta',
+    voci: vociTrasferta
+  } : null);
 }
 
 function scViewModal() {

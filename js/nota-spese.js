@@ -261,6 +261,26 @@
     return filterVociVerbale(voci, opts).length > 0;
   }
 
+  function usaCartaAziendale(it, contesto) {
+    if (!it) return false;
+    if (tokenCartaAziendale(it.carta_last4)) return true;
+    if (isRimborsoKm(it)) return false;
+    return isCartaAziendale(it, contesto);
+  }
+
+  function isGiustificativoCartaPersonale(it) {
+    if (!it || isRimborsoKm(it)) return false;
+    if (String(it.carta || '').trim().toLowerCase() !== 'personale') return false;
+    return !tokenCartaAziendale(it.carta_last4);
+  }
+
+  function vociVerbaleSenzaCartaAziendale(voci, opts) {
+    const contesto = (opts && opts.contesto) || 'trasferta';
+    const src = voci || [];
+    if (!src.some(isGiustificativoCartaPersonale)) return [];
+    return src.filter(it => it && !usaCartaAziendale(it, contesto));
+  }
+
   function rimborsoHaFoto(it) {
     const id = String(it && (it.foto_id || it.fileId) || '').trim();
     const url = String(it && (it.foto_url || it.url) || '').trim();
@@ -1089,6 +1109,7 @@
     isCartaAziendale,
     filterVociVerbale,
     haVociVerbale,
+    vociVerbaleSenzaCartaAziendale,
     vociConFoto,
     rimborsoHaFoto,
     rimborsiKmAperti,
